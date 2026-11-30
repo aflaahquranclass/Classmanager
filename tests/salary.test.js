@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { salarySheet } from "../src/payments/salary.js";
+import { salarySheet, bonusList } from "../src/payments/salary.js";
 
 const classes = [{ id: "c1", name: "Hifz B05" }, { id: "c2", name: "Thilawa B12" }];
 const students = [
@@ -30,4 +30,17 @@ test("salary sheet with no adjustments", () => {
   assert.equal(sheet.total, 300);
   assert.equal(sheet.adjustment, 0);
   assert.equal(sheet.bonus, 0);
+});
+
+test("salary sheet with several bonuses", () => {
+  const sheet = salarySheet({ teacherId: "t2", students, payments, classes, adj: { bonuses: [{ amount: "50", note: " 1 student / exam commission " }, { amount: 25, note: "" }, { amount: "", note: "blank row" }] } });
+  assert.deepEqual(sheet.bonuses, [{ amount: 50, note: "1 student / exam commission" }, { amount: 25, note: "" }]);
+  assert.equal(sheet.bonus, 75);
+  assert.equal(sheet.total, 375);
+});
+
+test("bonus list reads months saved with a single bonus", () => {
+  assert.deepEqual(bonusList({ bonus: 100, bonusNote: "Eid" }), [{ amount: 100, note: "Eid" }]);
+  assert.deepEqual(bonusList({ bonus: 0 }), []);
+  assert.deepEqual(bonusList(undefined), []);
 });

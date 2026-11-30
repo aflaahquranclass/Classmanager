@@ -1,6 +1,6 @@
 // A teacher's salary sheet drawn as a PNG for the admin to send them: the
 // teacher and month on top, a line per class (paid students and amount),
-// then the adjustment, bonus and total. `sheet` comes from salarySheet() in
+// then the adjustment, each bonus and the total. `sheet` comes from salarySheet() in
 // salary.js.
 
 const W = 1080;
@@ -65,7 +65,7 @@ export async function drawSalarySheet({ teacherName, monthText, sheet }) {
   const rows = sheet.rows.length ? sheet.rows : [{ name: "No classes", paid: 0, amount: 0, empty: true }];
   const extras = [
     sheet.adjustment ? { label: "Adjustment", value: sheet.adjustment, note: sheet.adjustmentNote } : null,
-    sheet.bonus ? { label: "Bonus", value: sheet.bonus, note: sheet.bonusNote } : null,
+    ...(sheet.bonuses || []).map((b) => ({ label: "Bonus", value: b.amount, note: b.note })),
   ].filter(Boolean);
   const classesH = CARD_PAD * 2 + ROW_H * (rows.length + 2);
   const extrasH = CARD_PAD * 2 + extras.reduce((n, e) => n + ROW_H + (e.note ? NOTE_H : 0), 0) + ROW_H + 12;

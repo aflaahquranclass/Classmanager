@@ -3,6 +3,7 @@
 // themselves can be downloaded only when they're opened.
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "../supabaseClient.js";
+import { bonusList } from "../payments/salary.js";
 
 // How many rows of a table are still "pending", refreshed every minute, and a
 // reload to call after the admin acts on one.
@@ -29,7 +30,17 @@ export const usePendingReviewCount = (enabled) => usePendingCount("reviews", ena
 export const usePendingRegistrationCount = (enabled) => usePendingCount("class_registrations", enabled);
 export const usePendingInfoCount = (enabled) => usePendingCount("student_info_updates", enabled);
 
-const ADJ_FROM_DB = (r) => ({ adjustment: Number(r.adjustment) || 0, adjustmentNote: r.adjustment_note || "", bonus: Number(r.bonus) || 0, bonusNote: r.bonus_note || "" });
+// Bonuses are a list ({ amount, note }); rows saved before the list existed
+// only have the single bonus / bonus_note.
+const ADJ_FROM_DB = (r) => {
+  const bonuses = bonusList(Array.isArray(r.bonuses) && r.bonuses.length ? { bonuses: r.bonuses } : { bonus: r.bonus, bonusNote: r.bonus_note });
+  return {
+    adjustment: Number(r.adjustment) || 0,
+    adjustmentNote: r.adjustment_note || "",
+    bonuses,
+    bonus: bonuses.reduce((n, b) => n + b.amount, 0),
+  };
+};
 
 // The month's adjustments and bonuses by teacher id, and a save for one.
 export function useSalaryAdjustments(month, enabled) {
@@ -41,10 +52,12 @@ export function useSalaryAdjustments(month, enabled) {
     });
   }, [month, enabled, byMonth]);
   const save = useCallback(async (teacherId, adj) => {
+    const bonuses = bonusList(adj);
     const { data, error } = await supabase.from("teacher_salary_adjustments").upsert({
       teacher_id: teacherId, month,
       adjustment: Number(adj.adjustment) || 0, adjustment_note: adj.adjustmentNote.trim() || null,
-      bonus: Number(adj.bonus) || 0, bonus_note: adj.bonusNote.trim() || null,
+      bonuses, bonus: bonuses.reduce((n, b) => n + b.amount, 0),
+      bonus_note: bonuses.map((b) => b.note).filter(Boolean).join(" · ") || null,
       updated_at: new Date().toISOString(),
     }).select().single();
     if (error) throw error;
@@ -55,4 +68,4 @@ export function useSalaryAdjustments(month, enabled) {
 
 // Adjustments plus bonuses across all teachers, for the profit summary.
 export const salaryExtrasTotal = (adjustments) =>
-  Object.values(adjustments).reduce((n, a) => n + (Number(a.adjustment) || 0) + (Number(a.bonus) || 0), 0);
+  Object.values(adjustments).reduce((n, a) => n + (Number(a.adjustment) || 0) + bonusList(a).reduce((m, b) => m + b.amount, 0), 0);

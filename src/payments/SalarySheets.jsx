@@ -1,20 +1,29 @@
 // Admin → Finance → Salaries → Salary sheets: one card per teacher with what
 // they get from each class this month (paid students only), a place to
-// adjust their salary and add a bonus, and the sheet to download or share
+// adjust their salary and add bonuses (as many as needed), and the sheet to download or share
 // with them. The teacher's share % is never shown on the sheet.
 
 import { useState, useEffect } from "react";
-import { Download, Share2, Save } from "lucide-react";
+import { Download, Share2, Save, Plus, X } from "lucide-react";
 import { supabase } from "../supabaseClient.js";
 import { TP, monthLabel, fmtMoney } from "../shared.jsx";
-import { salarySheet } from "./salary.js";
+import { salarySheet, bonusList } from "./salary.js";
 import { drawSalarySheet, downloadSalarySheet } from "./salaryImage.js";
 import { useSalaryAdjustments, salaryExtrasTotal } from "../admin/adminData.js";
 export { useSalaryAdjustments, salaryExtrasTotal };
 
-const EMPTY = { adjustment: "", adjustmentNote: "", bonus: "", bonusNote: "" };
-const toForm = (a) => (a ? { adjustment: a.adjustment ? String(a.adjustment) : "", adjustmentNote: a.adjustmentNote, bonus: a.bonus ? String(a.bonus) : "", bonusNote: a.bonusNote } : EMPTY);
-const sameForm = (a, b) => ["adjustment", "adjustmentNote", "bonus", "bonusNote"].every((k) => String(a[k]).trim() === String(b[k]).trim());
+const EMPTY_BONUS = { amount: "", note: "" };
+// The form keeps text as typed; there is always at least one bonus row to fill.
+const toForm = (a) => {
+  const bonuses = bonusList(a).map((b) => ({ amount: String(b.amount), note: b.note }));
+  return {
+    adjustment: a?.adjustment ? String(a.adjustment) : "",
+    adjustmentNote: a?.adjustmentNote || "",
+    bonuses: bonuses.length ? bonuses : [EMPTY_BONUS],
+  };
+};
+const formKey = (f) => JSON.stringify([String(f.adjustment).trim(), String(f.adjustmentNote).trim(), bonusList(f)]);
+const sameForm = (a, b) => formKey(a) === formKey(b);
 
 const canShareFiles = () => typeof navigator !== "undefined" && !!navigator.canShare && navigator.canShare({ files: [new File([""], "x.png", { type: "image/png" })] });
 
@@ -26,6 +35,12 @@ function TeacherSalaryCard({ teacher, students, payments, classes, month, saved,
   const sheet = salarySheet({ teacherId: teacher.id, students, payments, classes, adj: form });
   const dirty = !sameForm(form, toForm(saved));
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const setBonus = (i, k) => (e) => setForm((f) => ({ ...f, bonuses: f.bonuses.map((b, j) => (j === i ? { ...b, [k]: e.target.value } : b)) }));
+  const addBonus = () => setForm((f) => ({ ...f, bonuses: [...f.bonuses, EMPTY_BONUS] }));
+  const removeBonus = (i) => setForm((f) => {
+    const bonuses = f.bonuses.filter((_, j) => j !== i);
+    return { ...f, bonuses: bonuses.length ? bonuses : [EMPTY_BONUS] };
+  });
   const args = { teacherName: teacher.name, monthText: monthLabel(month), sheet };
 
   const save = async () => {
@@ -83,9 +98,19 @@ function TeacherSalaryCard({ teacher, students, payments, classes, month, saved,
           <input className="lc-input" value={form.adjustmentNote} onChange={set("adjustmentNote")} placeholder="Reason (shown on the sheet)" />
         </div>
         <div>
-          <label>Bonus</label>
-          <input className="lc-input" type="number" min="0" step="0.01" value={form.bonus} onChange={set("bonus")} placeholder="0" />
-          <input className="lc-input" value={form.bonusNote} onChange={set("bonusNote")} placeholder="Reason (shown on the sheet)" />
+          <label>{form.bonuses.length > 1 ? `Bonuses (${form.bonuses.length})` : "Bonus"}</label>
+          {form.bonuses.map((b, i) => (
+            <div key={i} className="tp-salary-bonus">
+              <div className="tp-salary-bonus-amount">
+                <input className="lc-input" type="number" min="0" step="0.01" value={b.amount} onChange={setBonus(i, "amount")} placeholder="0" aria-label={`Bonus ${i + 1} amount`} />
+                {(form.bonuses.length > 1 || b.amount || b.note) && (
+                  <button type="button" className="tp-salary-bonus-remove" onClick={() => removeBonus(i)} title="Remove this bonus" aria-label={`Remove bonus ${i + 1}`}><X size={16} /></button>
+                )}
+              </div>
+              <input className="lc-input" value={b.note} onChange={setBonus(i, "note")} placeholder="Reason (shown on the sheet)" aria-label={`Bonus ${i + 1} reason`} />
+            </div>
+          ))}
+          <button type="button" className="tp-salary-bonus-add" onClick={addBonus}><Plus size={15} /> Add bonus</button>
         </div>
       </div>
 
@@ -109,6 +134,13 @@ export function SalarySheets({ teachers, students, payments, classes, month, adj
         .tp-salary-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
         .tp-salary-form label { display: block; font-size: 12px; color: ${TP.secondaryText}; margin-bottom: 4px; }
         .tp-salary-form .lc-input { margin-bottom: 6px; }
+        .tp-salary-bonus + .tp-salary-bonus { border-top: 1px dashed ${TP.border}; padding-top: 8px; margin-top: 2px; }
+        .tp-salary-bonus-amount { display: flex; gap: 6px; align-items: stretch; }
+        .tp-salary-bonus-amount .lc-input { flex: 1; min-width: 0; }
+        .tp-salary-bonus-remove { flex: none; width: 42px; margin-bottom: 6px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid ${TP.border}; border-radius: 10px; background: #fff; color: ${TP.secondaryText}; cursor: pointer; }
+        .tp-salary-bonus-remove:hover { color: #B42318; border-color: #F3C3BE; background: #FEF3F2; }
+        .tp-salary-bonus-add { display: inline-flex; align-items: center; gap: 6px; border: 1px dashed ${TP.blue}; border-radius: 10px; background: transparent; color: ${TP.blue}; font-weight: 600; font-size: 13px; padding: 7px 12px; cursor: pointer; }
+        .tp-salary-bonus-add:hover { background: rgba(23,111,209,0.06); }
         .tp-salary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
         .tp-salary-actions .tp-btn-outline, .tp-salary-actions .tp-btn-gradient { height: 40px; min-height: 40px; }
         @media (max-width: 520px) { .tp-salary-form { grid-template-columns: 1fr; } }
