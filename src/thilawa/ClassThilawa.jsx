@@ -503,6 +503,7 @@ export function StudentClassReading({ classRepo, data, onGo }) {
   if (!state) return <div className="hz">{error ? <div className="hz-error" role="alert">{error}</div> : <div className="hz-card hz-muted">Loading your class reading…</div>}</div>;
 
   const marks = (data?.mistakes || []).filter((m) => !m.correctedAt && !m.tickedAt);
+  const words = new Set(marks.map((m) => `${m.verseKey}:${m.position}`)).size; // a word marked on two days is one word
   const letters = data?.lastRecitation?.letters || [];
   const note = data?.notes?.[0] || null;
   const lastPart = data?.lastRecitation || null; // with no class reading open, the words show on its pages
@@ -540,7 +541,7 @@ export function StudentClassReading({ classRepo, data, onGo }) {
             <div className="ct-key" aria-label="Colours in the Mushaf">
               {current && <span><i className="ct-key-today" />{current.recitedOn === today ? "Today" : fmtDate(current.recitedOn)}: <b>{current.label}</b></span>}
               {next && <span><i className="ct-key-next" />Next: <b>{next.label}</b></span>}
-              {marks.length > 0 && <span><i className="ct-key-words" />Your words to correct: <b>{marks.length}</b></span>}
+              {marks.length > 0 && <span><i className="ct-key-words" />Your words to correct: <b>{words}</b></span>}
               {letters.length > 0 && <span><i className="ct-key-letters" />Letters: <b lang="ar" className="ct-key-ar">{letters.join(" ")}</b></span>}
             </div>
           )}
@@ -550,7 +551,7 @@ export function StudentClassReading({ classRepo, data, onGo }) {
 
       {!reading && lastPart && marks.length > 0 && (
         <section className="hz-card ct-reader-card" aria-label="Your words to correct">
-          <div className="ct-key"><span><i className="ct-key-words" />Your words to correct: <b>{marks.length}</b></span>
+          <div className="ct-key"><span><i className="ct-key-words" />Your words to correct: <b>{words}</b></span>
             {letters.length > 0 && <span><i className="ct-key-letters" />Letters: <b lang="ar" className="ct-key-ar">{letters.join(" ")}</b></span>}</div>
           <Reader from={lastPart.fromPage} to={lastPart.toPage} page={page ?? marks[0].page ?? lastPart.fromPage} onPage={setPage} marks={marks} letters={letters} />
         </section>

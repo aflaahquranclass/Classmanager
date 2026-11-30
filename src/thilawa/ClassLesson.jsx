@@ -12,12 +12,14 @@
 // (its kind of mistake, Corrected, Remove), the letters, a note and Finish go
 // to every student of the class, until the teacher picks one student again. It
 // shows a word as marked when any student has it, and everyone's letters.
+// A marked word stays marked on later days too, until it's marked Corrected or
+// removed (see marksWhileListening in engine.js).
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { supabase } from "../supabaseClient.js";
 import { localDate } from "../hifz/engine.js";
-import { findClassLesson } from "./engine.js";
+import { findClassLesson, marksWhileListening } from "./engine.js";
 import { browserTimezone } from "./service.js";
 import { createSupabaseThilawaRepo } from "./repos.js";
 import ListenScreen from "./ListenScreen.jsx";
@@ -80,16 +82,15 @@ export default function ClassLesson({ students, teacherId, portion, onClose, mak
   }, [repos, studentId, all, ensureFor]);
 
   // All students: every change goes to each student's own lesson. A word is
-  // "all|<verse>:<position>"; changing it changes that word wherever it's marked.
+  // "all|<verse>:<position>"; changing it changes that word wherever it's
+  // marked and not yet corrected (today's lesson or an earlier one).
   const allRepo = useMemo(() => {
     const keyOf = (m) => `${m.verseKey}:${m.position}`;
     const each = (fn) => Promise.all(students.map((s) => fn(s.id, repos.get(s.id))));
     const onWord = (id, fn) => {
       const key = String(id).replace(/^all\|/, "");
       return each(async (sid, r) => {
-        const l = findClassLesson(await r.listAssignments(), portion, today, timeZone);
-        if (!l) return;
-        for (const m of (await r.listMistakes()).filter((x) => x.assignmentId === l.id && !x.correctedAt && keyOf(x) === key)) await fn(r, m);
+        for (const m of (await r.listMistakes()).filter((x) => !x.correctedAt && keyOf(x) === key)) await fn(r, m);
       });
     };
     return {
@@ -97,7 +98,7 @@ export default function ClassLesson({ students, teacherId, portion, onClose, mak
         const key = `${m.verseKey}:${m.position}`;
         await each(async (sid, r) => {
           const lid = await ensureFor(sid);
-          if ((await r.listMistakes()).some((x) => x.assignmentId === lid && !x.correctedAt && keyOf(x) === key)) return;
+          if ((await r.listMistakes()).some((x) => !x.correctedAt && keyOf(x) === key)) return; // still marked from before
           await r.addMistake({ ...m, assignmentId: lid });
         });
         return { id: `all|${key}` };
@@ -110,18 +111,17 @@ export default function ClassLesson({ students, teacherId, portion, onClose, mak
       addNote: (n) => each((sid, r) => r.addNote(n)),
       listNotes: async () => [],
     };
-  }, [students, repos, portion, today, timeZone, ensureFor]);
+  }, [students, repos, ensureFor]);
   // What All students shows: a word marked for any student (open if it's open
   // for any), everyone's letters, finished once everyone is.
   const allView = () => {
     const lessons = students.map((s) => [s.id, lessonOf(s.id)]);
     const byKey = new Map();
     for (const [sid, l] of lessons) {
-      if (!l) continue;
-      for (const m of data[sid].mistakes.filter((x) => x.assignmentId === l.id)) {
+      for (const m of marksWhileListening(data[sid].mistakes, l?.id, today, timeZone)) {
         const k = `${m.verseKey}:${m.position}`;
         const had = byKey.get(k);
-        if (!had || (had.correctedAt && !m.correctedAt)) byKey.set(k, { ...m, id: `all|${k}`, assignmentId: ALL });
+        if (!had || (had.correctedAt && !m.correctedAt) || (!m.correctedAt && !had.category && m.category)) byKey.set(k, { ...m, id: `all|${k}`, assignmentId: ALL });
       }
     }
     const done = lessons.every(([, l]) => l?.checkedAt);

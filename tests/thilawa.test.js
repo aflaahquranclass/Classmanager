@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { khatamProgress, completedCounts, goalCheck, readingStreak, recentPace, ayahsOnPages, describePages, ayahPages, searchSurahs, ARABIC_LETTERS, wordHasLetter, letterParts, findClassLesson, lastClassPortion, pagesWithMarks, levelLabel, latestLevels, nextFreePage } from "../src/thilawa/engine.js";
+import { khatamProgress, completedCounts, goalCheck, readingStreak, recentPace, ayahsOnPages, describePages, ayahPages, searchSurahs, ARABIC_LETTERS, wordHasLetter, letterParts, findClassLesson, lastClassPortion, pagesWithMarks, marksWhileListening, levelLabel, latestLevels, nextFreePage } from "../src/thilawa/engine.js";
 import { loadThilawa, markPageRead, unmarkPage, completeAssignment, reopenAssignment } from "../src/thilawa/service.js";
 import { createThilawaMemoryStore, createMemoryThilawaRepo } from "../src/thilawa/repos.js";
 
@@ -234,6 +234,25 @@ test("a class lesson finds the student's own lesson for that portion today", () 
   assert.equal(findClassLesson(rows, { fromPage: 564, toPage: 564 }, "2026-11-02", "Indian/Maldives")?.id, "other");
   // 23:30 in the Maldives on the 1st is the 1st there, though it's the 2nd in UTC+8.
   assert.equal(findClassLesson([lesson("late", 1, 1, "", "2026-11-01T18:30:00Z")], { fromPage: 1, toPage: 1 }, "2026-11-01", "Indian/Maldives")?.id, "late");
+});
+
+test("a marked word stays marked in later lessons until it's corrected or removed", () => {
+  const tz = "Indian/Maldives";
+  const mark = (id, assignmentId, correctedAt = null) => ({ id, assignmentId, verseKey: "68:1", position: Number(id.slice(1)), correctedAt });
+  const mistakes = [
+    mark("m1", "monday"), // still to correct
+    mark("m2", "monday", "2026-11-24T06:00:00Z"), // corrected on Monday
+    mark("m3", "monday", "2026-11-26T06:00:00Z"), // corrected today (the 26th), from Monday's lesson
+    mark("m4", "reading", "2026-11-25T06:00:00Z"), // corrected yesterday, in a set reading
+    mark("m5", "today"),
+  ];
+  const ids = (list) => list.map((m) => m.id);
+  assert.deepEqual(ids(marksWhileListening(mistakes, "today", "2026-11-26", tz)), ["m1", "m3", "m5"]);
+  // Listening to the set reading again: its own corrected words show as well.
+  assert.deepEqual(ids(marksWhileListening(mistakes, "reading", "2026-11-26", tz)), ["m1", "m3", "m4", "m5"]);
+  // Before today's lesson is made (no id yet), and the next day.
+  assert.deepEqual(ids(marksWhileListening(mistakes, null, "2026-11-26", tz)), ["m1", "m3", "m5"]);
+  assert.deepEqual(ids(marksWhileListening(mistakes, undefined, "2026-11-27", tz)), ["m1", "m5"]);
 });
 
 test("a class carries on with its newest lesson's part", () => {

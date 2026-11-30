@@ -149,6 +149,17 @@ export function lastClassPortion(lessons) {
   return last ? { fromPage: last.fromPage, toPage: last.toPage, instructions: last.instructions || "", createdAt: last.createdAt } : null;
 }
 
+// The marks the teacher sees while listening to a reading or lesson: a word
+// stays marked from the day it's marked until the teacher marks it Corrected
+// or removes it, whichever lesson or reading it was marked in. The words
+// corrected in this one, or today (today: "YYYY-MM-DD" in timeZone), show too
+// (as fixed). A word marked again on a later day can have more than one open
+// mark: they all count as the one word.
+export function marksWhileListening(mistakes, assignmentId, today = null, timeZone = "UTC") {
+  return mistakes.filter((m) => !m.correctedAt || (assignmentId != null && m.assignmentId === assignmentId)
+    || (today && localDate(new Date(m.correctedAt), timeZone) === today));
+}
+
 // Pages turn freely while the teacher listens, so a word can be marked outside
 // the lesson's own pages. The pages to show it on: its own, widened to every
 // marked page.

@@ -4,6 +4,8 @@
 // word opens it again. Letters opens the Arabic letters table, to choose the
 // letters the student needs to work on. Finish saves that the teacher
 // listened, and the student is notified with how many words to correct.
+// A marked word stays marked, in every later reading and lesson too, until
+// the teacher marks it Corrected or removes it (see marksWhileListening).
 // Pages turn freely past the portion (the class often reads on); the portion's
 // pages are only where it opens. startPage opens it elsewhere, and onPage(page)
 // hears every turn.
@@ -24,11 +26,13 @@ import { createPortal } from "react-dom";
 import { lockScroll } from "../scrollLock.js";
 import { ChevronLeft, ChevronRight, CheckCircle2, Presentation, StickyNote } from "lucide-react";
 import MushafPage, { MushafPresent, MushafPager } from "./MushafPage.jsx";
-import { TOTAL_PAGES, describePages, pageLabel } from "./engine.js";
+import { TOTAL_PAGES, describePages, pageLabel, marksWhileListening } from "./engine.js";
 import { MistakePopup } from "./MistakeCategories.jsx";
 import LettersPanel, { LetterChips } from "./LettersPanel.jsx";
 import Whiteboard from "./Whiteboard.jsx";
 import NotePanel from "./NotePanel.jsx";
+import { localDate } from "../hifz/engine.js";
+import { browserTimezone } from "./service.js";
 
 const CSS = `
   .lm { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #F4F8FC; color: #123B67; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
@@ -100,14 +104,16 @@ export default function ListenScreen({ student, assignment: a, mistakes, repo, r
   const queues = useRef(new Map()); // student id → { chain, count }
   const savedIds = useRef(new Map()); // "studentId|word key" → Promise<the saved mark's id>
   const wordKey = (m) => `${m.verseKey}:${m.position}`;
-  let marks = mistakes.filter((m) => m.assignmentId === a.id);
+  const timeZone = browserTimezone();
+  let marks = marksWhileListening(mistakes, a.id, localDate(new Date(), timeZone), timeZone);
   for (const o of overlay.filter((x) => x.sid === student.id)) {
     if (o.add && !marks.some((m) => !m.correctedAt && wordKey(m) === o.key)) marks = [...marks, o.add];
     if (o.patch) marks = marks.map((m) => (!m.correctedAt && wordKey(m) === o.key ? { ...m, ...o.patch } : m));
   }
   marks = marks.filter((m) => !m.removed);
   const open = marks.filter((m) => !m.correctedAt);
-  const selected = open.find((m) => wordKey(m) === selectedKey) || null;
+  const openWords = new Set(open.map(wordKey)); // a word marked on two days is one word
+  const selected = open.find((m) => wordKey(m) === selectedKey && m.category) || open.find((m) => wordKey(m) === selectedKey) || null;
 
   // Runs `op` after the student's earlier saves; once none are left, reloads
   // and drops the overlay up to here. Returns op's result.
@@ -133,16 +139,20 @@ export default function ListenScreen({ student, assignment: a, mistakes, repo, r
     const saved = enqueue(sid, async () => (await r.addMistake({ assignmentId: a.id, page: w.page, line: w.line, verseKey: w.verseKey, position: w.position, wordText: w.text }))?.id, refresh);
     savedIds.current.set(`${sid}|${w.key}`, saved);
   };
-  // Kind of mistake, Corrected or Remove: shown at once, saved after the word itself.
+  // Kind of mistake, Corrected or Remove: shown at once, saved after the word
+  // itself, to every open mark of the word (it may be marked on earlier days too).
   const change = (m, patch, write) => {
     const sid = student.id, r = repo, key = wordKey(m), s = ++seq.current;
-    const id = savedIds.current.get(`${sid}|${key}`) || Promise.resolve(m.pending ? null : m.id);
+    const justMarked = savedIds.current.get(`${sid}|${key}`);
+    const known = open.filter((x) => wordKey(x) === key && !x.pending).map((x) => x.id);
     setOverlay((o) => [...o, { sid, key, seq: s, patch }]);
     setSelectedKey(null);
     enqueue(sid, async () => {
-      const real = await id;
-      if (!real) throw new Error("That word couldn't be saved. Mark it again.");
-      await write(r, real);
+      const ids = new Set(known);
+      const real = justMarked ? await justMarked : null;
+      if (real) ids.add(real);
+      if (!ids.size) throw new Error("That word couldn't be saved. Mark it again.");
+      for (const id of ids) await write(r, id);
     }, refresh);
     if (patch.removed || patch.correctedAt) savedIds.current.delete(`${sid}|${key}`);
   };
@@ -177,7 +187,7 @@ export default function ListenScreen({ student, assignment: a, mistakes, repo, r
     ayah?.close();
     setSelectedKey(w.key);
     setAnchor(w.el);
-    if (open.some((m) => wordKey(m) === w.key)) return; // a marked word is only selected
+    if (openWords.has(w.key)) return; // a marked word (today or earlier) is only selected
     markWord(w);
   };
   // Finish once every mark is saved.
@@ -212,7 +222,7 @@ export default function ListenScreen({ student, assignment: a, mistakes, repo, r
     setBusy(false);
     onClose();
   };
-  const onPage = open.filter((m) => m.page === page).length;
+  const onPage = new Set(open.filter((m) => m.page === page).map(wordKey)).size;
 
   return createPortal(
     <div className="lm" role="dialog" aria-modal="true" aria-label={`Listen and mark · ${student.name}`}>
@@ -288,7 +298,7 @@ export default function ListenScreen({ student, assignment: a, mistakes, repo, r
       {board && <Whiteboard onClose={() => setBoard(false)} />}
 
       <div className="lm-foot">
-        <span className="hz-muted">{open.length} word{open.length === 1 ? "" : "s"} to correct</span>
+        <span className="hz-muted">{openWords.size} word{openWords.size === 1 ? "" : "s"} to correct</span>
         {a.checkedAt
           ? <button className="hz-btn hz-btn-primary" onClick={onClose}>Close</button>
           : <button className="hz-btn hz-btn-primary" disabled={busy} onClick={finish}><CheckCircle2 size={18} aria-hidden="true" />{classmates ? `Finish ${student.name}` : "Finish"}</button>}
