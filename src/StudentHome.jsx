@@ -51,6 +51,8 @@ export const HOME_CSS = `
   }
 `;
 
+import { usePortalLang } from "./portalLang.jsx";
+
 // step: { Icon, kicker, title, go, onClick } — or null while loading.
 export function NextStepButton({ step, loading = "Loading…" }) {
   if (!step) return <section className="sp-card hz-muted" style={{ padding: 18 }}>{loading}</section>;
@@ -65,13 +67,14 @@ export function NextStepButton({ step, loading = "Loading…" }) {
 
 // tiles: [{ key, label, Icon, dot?, onClick }]
 export function QuickTiles({ tiles }) {
+  const { t } = usePortalLang();
   return (
     <>
-      <h2 className="sh-label">Quick access</h2>
-      <nav className="sh-tiles" aria-label="Quick access">
+      <h2 className="sh-label">{t("Quick access")}</h2>
+      <nav className="sh-tiles" aria-label={t("Quick access")}>
         {tiles.map(({ key, label, Icon, dot = 0, onClick }, i) => (
           <button key={key} type="button" className="sh-tile sp-card" onClick={onClick}>
-            {dot > 0 && <span className="sh-dot" aria-label={`${dot} waiting`}>{dot}</span>}
+            {dot > 0 && <span className="sh-dot" aria-label={t("{n} waiting", { n: dot })}>{dot}</span>}
             <span className={`sh-ic sh-tone-${i % 6}`} aria-hidden="true"><Icon size={21} strokeWidth={1.9} /></span>
             {label}
           </button>

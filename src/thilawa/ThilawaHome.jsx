@@ -1,6 +1,7 @@
 import { ListChecks, BookMarked, LineChart, Play, PenLine, CheckCircle2, ChevronRight, BookOpen, Mic, Highlighter } from "lucide-react";
 import { describePages, readingTitle } from "./engine.js";
 import { HOME_CSS, NextStepButton, QuickTiles } from "../StudentHome.jsx";
+import { usePortalLang } from "../portalLang.jsx";
 
 // The Thilawa student's dashboard. One "Today" card with everything from
 // class: the ayahs the class recites (today's, or the last marked until the
@@ -11,7 +12,6 @@ import { HOME_CSS, NextStepButton, QuickTiles } from "../StudentHome.jsx";
 // hadith. Each of those pages has one job (see ThilawaStudent.jsx and
 // ClassThilawa.jsx), so nothing here repeats them.
 
-const fmtShort = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 // "An-Naba 17–30": the surah and ayahs, not the teacher's instructions.
 const readingName = (a) => describePages(a.fromPage, a.toPage).split(" · ")[0];
 
@@ -49,27 +49,29 @@ const CSS = `
 
 // Without a class reading: the teacher's reading waiting, else the words to
 // correct, else carry on free reading.
-function nextStep(data) {
+function nextStep(data, t) {
   const waiting = data.assignments.find((a) => !a.completedAt);
   if (waiting) {
     const more = data.openAssignments - 1;
-    return { view: "thilawa-assigned", Icon: Play, kicker: "Teacher's reading", title: `${readingName(waiting)} is waiting${more > 0 ? ` (+${more} more)` : ""}`, go: "Start" };
+    return { view: "thilawa-assigned", Icon: Play, kicker: t("Teacher's reading"),
+      title: more > 0 ? t("{reading} is waiting (+{n} more)", { reading: readingName(waiting), n: more }) : t("{reading} is waiting", { reading: readingName(waiting) }), go: t("Start") };
   }
   if (data.lastMarks.length) {
     const n = data.lastMarks.length;
-    return { view: "thilawa-class", Icon: PenLine, kicker: "Practise", title: `${n} word${n === 1 ? "" : "s"} to correct`, go: "Open" };
+    return { view: "thilawa-class", Icon: PenLine, kicker: t("Practise"), title: t(n === 1 ? "{n} word to correct" : "{n} words to correct", { n }), go: t("Open") };
   }
-  return { view: "thilawa-free", Icon: BookMarked, kicker: "Free reading", title: `Carry on from page ${data.nextFreePage}`, go: "Read" };
+  return { view: "thilawa-free", Icon: BookMarked, kicker: t("Free reading"), title: t("Carry on from page {n}", { n: data.nextFreePage }), go: t("Read") };
 }
 
 // classReading: the class's open reading (null: none; undefined: still loading
 // or no class). recitations: what the class recites (repos.js listRecitations).
 export default function ThilawaHome({ data, classReading, recitations = [], onGo, children }) {
+  const { t, q, date } = usePortalLang();
   const tiles = [
-    { view: "thilawa-class", label: "Class", Icon: BookOpen },
-    { view: "thilawa-assigned", label: "Teacher's Reading", Icon: ListChecks, dot: data?.openAssignments || 0 },
-    { view: "thilawa-free", label: "Free Reading", Icon: BookMarked },
-    { view: "thilawa", label: "Progress", Icon: LineChart },
+    { view: "thilawa-class", label: t("Class"), Icon: BookOpen },
+    { view: "thilawa-assigned", label: t("Teacher's Reading"), Icon: ListChecks, dot: data?.openAssignments || 0 },
+    { view: "thilawa-free", label: t("Free Reading"), Icon: BookMarked },
+    { view: "thilawa", label: t("Progress"), Icon: LineChart },
   ];
   const part = recitations.find((r) => r.kind !== "next") || null;
   const nextPart = recitations.find((r) => r.kind === "next") || null;
@@ -82,21 +84,21 @@ export default function ThilawaHome({ data, classReading, recitations = [], onGo
     <div className="sh thh">
       <style>{HOME_CSS + CSS}</style>
       {classReading ? (
-        <section className="sp-card thh-today" aria-label="Today">
+        <section className="sp-card thh-today" aria-label={t("Today")}>
           <header className="thh-today-head">
             <span aria-hidden="true"><BookOpen size={22} /></span>
-            <div><small>Today · Class</small><b>{readingTitle(classReading)}</b></div>
+            <div><small>{t("Today · Class")}</small><b>{q(readingTitle(classReading))}</b></div>
           </header>
           <div className="thh-rows">
             {(part || nextPart) && (
               <div className="thh-row">
                 <span className="thh-row-icon thh-rec" aria-hidden="true"><Mic size={18} /></span>
                 <div>
-                  <small>Recite</small>
+                  <small>{t("Recite")}</small>
                   <b>{(part || nextPart).label}</b>
                   {part && (
-                    <span className="thh-sub">{part.recitedOn === data?.today ? "Today" : fmtShort(part.recitedOn)}
-                      {nextPart && <> · <span className="thh-next">Next: {nextPart.label}</span></>}</span>
+                    <span className="thh-sub">{part.recitedOn === data?.today ? t("Today") : date(part.recitedOn, "dm")}
+                      {nextPart && <> · <span className="thh-next">{t("Next: {label}", { label: nextPart.label })}</span></>}</span>
                   )}
                 </div>
               </div>
@@ -105,8 +107,8 @@ export default function ThilawaHome({ data, classReading, recitations = [], onGo
               <div className="thh-row">
                 <span className={`thh-row-icon ${words ? "thh-words" : "thh-ok"}`} aria-hidden="true">{words ? <Highlighter size={18} /> : <CheckCircle2 size={18} />}</span>
                 <div>
-                  <small>Words to correct</small>
-                  <b>{words || "MashaAllah"}</b>
+                  <small>{t("Words to correct")}</small>
+                  <b>{words || t("MashaAllah")}</b>
                 </div>
               </div>
             )}
@@ -114,7 +116,7 @@ export default function ThilawaHome({ data, classReading, recitations = [], onGo
               <div className="thh-row">
                 <span className="thh-row-icon thh-letters-icon" aria-hidden="true" lang="ar">أب</span>
                 <div>
-                  <small>Letters to practise</small>
+                  <small>{t("Letters to practise")}</small>
                   <div className="thh-letters">{letters.map((l) => <i key={l} lang="ar">{l}</i>)}</div>
                 </div>
               </div>
@@ -122,17 +124,17 @@ export default function ThilawaHome({ data, classReading, recitations = [], onGo
             {waiting > 0 && (
               <button type="button" className="thh-row thh-row-link" onClick={() => onGo("thilawa-assigned")}>
                 <span className="thh-row-icon thh-waiting" aria-hidden="true"><ListChecks size={18} /></span>
-                <div><small>Teacher's Reading</small><b>{waiting} waiting</b></div>
+                <div><small>{t("Teacher's Reading")}</small><b>{t("{n} waiting", { n: waiting })}</b></div>
                 <ChevronRight size={18} color="#176FD1" aria-hidden="true" />
               </button>
             )}
           </div>
           <div className="thh-go">
-            <button type="button" className="thh-go-btn" onClick={() => onGo("thilawa-class")}><BookOpen size={20} aria-hidden="true" />Open the class Mushaf</button>
+            <button type="button" className="thh-go-btn" onClick={() => onGo("thilawa-class")}><BookOpen size={20} aria-hidden="true" />{t("Open the class Mushaf")}</button>
           </div>
         </section>
       ) : (
-        <NextStepButton step={data && classReading !== undefined ? (() => { const s = nextStep(data); return { ...s, onClick: () => onGo(s.view) }; })() : null} loading="Loading your Thilawa…" />
+        <NextStepButton step={data && classReading !== undefined ? (() => { const s = nextStep(data, t); return { ...s, onClick: () => onGo(s.view) }; })() : null} loading={t("Loading your Thilawa…")} />
       )}
       <QuickTiles tiles={tiles.map((t) => ({ ...t, key: t.view, onClick: () => onGo(t.view) }))} />
       {children}

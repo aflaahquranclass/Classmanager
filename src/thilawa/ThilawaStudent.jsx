@@ -13,9 +13,9 @@ import SurahSelect from "../hifz/SurahSelect.jsx";
 import { TOTAL_PAGES, describePages, pageLabel, pagesIn, levelLabel, pagesWithMarks, mistakeCategory, mistakeColors } from "./engine.js";
 import { LetterChips } from "./LettersPanel.jsx";
 import { markPageRead, unmarkPage, completeAssignment, reopenAssignment } from "./service.js";
+import { usePortalLang } from "../portalLang.jsx";
 
 export const fmtDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const fmtWhen = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 export const THILAWA_HADITH = {
   short: "Every letter I read is a reward, multiplied by ten",
@@ -89,7 +89,8 @@ export const thilawaCss = () => `
 
 // One teacher-set level (0–100) with its bar.
 export function LevelMeter({ kind, value, change = 0 }) {
-  const info = kind === "tajweed" ? { title: "Tajweed", Icon: AudioLines } : { title: "Reading fluency", Icon: Gauge };
+  const { t } = usePortalLang();
+  const info = kind === "tajweed" ? { title: t("Tajweed"), Icon: AudioLines } : { title: t("Reading fluency"), Icon: Gauge };
   const pct = value ?? 0;
   return (
     <div className="th-level">
@@ -98,11 +99,11 @@ export function LevelMeter({ kind, value, change = 0 }) {
         <strong>{info.title}</strong>
         <span className="th-level-val">{value == null ? "—" : `${value}%`}</span>
       </div>
-      <div className={`hz-bar th-bar-${kind}`} role="progressbar" aria-label={`${info.title} level`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><div style={{ width: `${pct}%` }} /></div>
+      <div className={`hz-bar th-bar-${kind}`} role="progressbar" aria-label={t("{name} level", { name: info.title })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><div style={{ width: `${pct}%` }} /></div>
       <div className="hz-row">
-        <span className="th-level-word">{levelLabel(value)}</span>
-        {change > 0 && <span className="th-up">▲ {change} since last time</span>}
-        {change < 0 && <span className="th-down">▼ {-change} since last time</span>}
+        <span className="th-level-word">{t(levelLabel(value))}</span>
+        {change > 0 && <span className="th-up">▲ {t("{n} since last time", { n: change })}</span>}
+        {change < 0 && <span className="th-down">▼ {t("{n} since last time", { n: -change })}</span>}
       </div>
     </div>
   );
@@ -114,51 +115,52 @@ export function LevelMeter({ kind, value, change = 0 }) {
 // (Khatam), their lessons with the teacher, and all of the teacher's notes.
 
 export function ThilawaTracker({ data }) {
-  if (!data) return <div className="hz"><div className="hz-card hz-muted">Loading your Thilawa…</div></div>;
+  const { t, q, date } = usePortalLang();
+  if (!data) return <div className="hz"><div className="hz-card hz-muted">{t("Loading your Thilawa…")}</div></div>;
   const { levels, notes, progress, counts, lessons } = data;
   const last = levels.latest;
   const wordsIn = (l) => data.mistakes.filter((m) => m.assignmentId === l.id && !m.correctedAt);
   return (
     <div className="hz">
-      <section className="hz-card" aria-label="Tajweed and fluency levels">
-        <h2 className="hz-h2"><Trophy size={22} aria-hidden="true" />My Levels</h2>
+      <section className="hz-card" aria-label={t("Tajweed and fluency levels")}>
+        <h2 className="hz-h2"><Trophy size={22} aria-hidden="true" />{t("My Levels")}</h2>
         <div className="th-levels">
           <LevelMeter kind="tajweed" value={last?.tajweed} change={levels.tajweedChange} />
           <LevelMeter kind="fluency" value={last?.fluency} change={levels.fluencyChange} />
         </div>
-        {last && <p className="hz-muted" style={{ marginBottom: 0 }}>{fmtDate(last.assessedOn)}{last.comment && <> · “{last.comment}”</>}</p>}
+        {last && <p className="hz-muted" style={{ marginBottom: 0 }}>{date(last.assessedOn)}{last.comment && <> · “{last.comment}”</>}</p>}
       </section>
 
-      <section className="hz-card" aria-label="Khatam">
-        <h2 className="hz-h2"><BookMarked size={22} aria-hidden="true" />Khatam{progress.khatams > 0 && <span className="hz-muted" style={{ fontWeight: 400 }}>· {progress.khatams} done</span>}</h2>
+      <section className="hz-card" aria-label={t("Khatam")}>
+        <h2 className="hz-h2"><BookMarked size={22} aria-hidden="true" />{t("Khatam")}{progress.khatams > 0 && <span className="hz-muted" style={{ fontWeight: 400 }}>· {t("{n} done", { n: progress.khatams })}</span>}</h2>
         <div className="th-khatam">
           <b>{progress.percent}%</b>
-          <span>{progress.count} of {TOTAL_PAGES} pages</span>
+          <span>{t("{n} of {total} pages", { n: progress.count, total: TOTAL_PAGES })}</span>
         </div>
-        <div className="hz-bar" role="progressbar" aria-label="Khatam" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}><div style={{ width: `${progress.percent}%` }} /></div>
+        <div className="hz-bar" role="progressbar" aria-label={t("Khatam")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}><div style={{ width: `${progress.percent}%` }} /></div>
         <div className="th-meta" style={{ marginTop: 10 }}>
-          <span>{counts.surahs} surah{counts.surahs === 1 ? "" : "s"}</span>
-          <span>{counts.juz} juz</span>
+          <span>{t(counts.surahs === 1 ? "{n} surah" : "{n} surahs", { n: counts.surahs })}</span>
+          <span>{t("{n} juz", { n: counts.juz })}</span>
         </div>
       </section>
 
       {lessons.length > 0 && (
-        <section className="hz-card" aria-label="Lessons with your teacher">
-          <h2 className="hz-h2"><BookOpen size={22} aria-hidden="true" />Lessons</h2>
+        <section className="hz-card" aria-label={t("Lessons with your teacher")}>
+          <h2 className="hz-h2"><BookOpen size={22} aria-hidden="true" />{t("Lessons")}</h2>
           <ul className="th-lessons">
             {lessons.map((l) => {
               const n = wordsIn(l).length;
               return (
                 <li key={l.id}>
-                  <span className="th-lesson-date">{fmtWhen(l.checkedAt || l.createdAt)}</span>
+                  <span className="th-lesson-date">{date(l.checkedAt || l.createdAt)}</span>
                   <div>
-                    <b>{l.instructions || describePages(l.fromPage, l.toPage).split(" · ")[0]}</b>
+                    <b>{l.instructions || q(describePages(l.fromPage, l.toPage).split(" · ")[0])}</b>
                     {l.letters?.length > 0 && <span className="th-lesson-letters" lang="ar">{l.letters.join(" ")}</span>}
                   </div>
                   {l.checkedAt
                     ? (n ? <span className="hz-badge th-badge-words"><Highlighter size={12} aria-hidden="true" /> {n}</span>
-                      : <span className="hz-badge hz-badge-completed"><CheckCircle2 size={12} aria-hidden="true" /> MashaAllah</span>)
-                    : <span className="hz-badge hz-badge-pending">In class</span>}
+                      : <span className="hz-badge hz-badge-completed"><CheckCircle2 size={12} aria-hidden="true" /> {t("MashaAllah")}</span>)
+                    : <span className="hz-badge hz-badge-pending">{t("In class")}</span>}
                 </li>
               );
             })}
@@ -167,10 +169,10 @@ export function ThilawaTracker({ data }) {
       )}
 
       {notes.length > 0 && (
-        <section className="hz-card" aria-label="Teacher's notes">
-          <h2 className="hz-h2"><StickyNote size={22} aria-hidden="true" />Teacher's Notes</h2>
+        <section className="hz-card" aria-label={t("Teacher's notes")}>
+          <h2 className="hz-h2"><StickyNote size={22} aria-hidden="true" />{t("Teacher's Notes")}</h2>
           <ul className="th-notes">
-            {notes.map((n) => <li key={n.id}>{n.body}<small>{fmtWhen(n.createdAt)}</small></li>)}
+            {notes.map((n) => <li key={n.id} dir="auto">{n.body}<small>{date(n.createdAt)}</small></li>)}
           </ul>
         </section>
       )}
@@ -185,6 +187,7 @@ export function ThilawaTracker({ data }) {
 // title, with a way back when the reader goes past it). With onTick/onUntick each page can be
 // ticked as read today. `header` goes above the page.
 export function Reader({ from, to, page, onPage, readToday, onTick, onUntick, busy, footer, marks = [], letters = [], header = null, ayahMarks = null }) {
+  const { t, q } = usePortalLang();
   const read = readToday?.has(page);
   // Like a printed Mushaf: the next page is to the left.
   const next = () => { if (page < TOTAL_PAGES) onPage(page + 1); };
@@ -196,20 +199,20 @@ export function Reader({ from, to, page, onPage, readToday, onTick, onUntick, bu
     <MushafPresent page={page} onNext={page < TOTAL_PAGES ? next : null} onPrev={page > 1 ? prev : null}><div className="th-reader">
       {header}
       <div className="th-reader-nav">
-        <button className="hz-btn hz-btn-outline" disabled={page >= TOTAL_PAGES} onClick={next} aria-label="Next page"><ChevronLeft size={18} aria-hidden="true" /><span>Next</span></button>
-        <div className="th-reader-title">{pageLabel(page)}
+        <button className="hz-btn hz-btn-outline" disabled={page >= TOTAL_PAGES} onClick={next} aria-label={t("Next page")}><ChevronLeft size={18} aria-hidden="true" /><span>{t("Next")}</span></button>
+        <div className="th-reader-title">{q(pageLabel(page))}
           {!whole && <small>{inPart
-            ? (to > from ? `Page ${page - from + 1} of ${to - from + 1} of the reading` : "The reading's page")
-            : <span className="th-out">Past the reading · <button type="button" className="hz-btn hz-btn-ghost th-back" onClick={() => onPage(from)}>back to page {from}</button></span>}</small>}
+            ? (to > from ? t("Page {n} of {total} of the reading", { n: page - from + 1, total: to - from + 1 }) : t("The reading's page"))
+            : <span className="th-out">{t("Past the reading")} · <button type="button" className="hz-btn hz-btn-ghost th-back" onClick={() => onPage(from)}>{t("back to page {n}", { n: from })}</button></span>}</small>}
         </div>
-        <button className="hz-btn hz-btn-outline" disabled={page <= 1} onClick={prev} aria-label="Previous page"><span>Previous</span><ChevronRight size={18} aria-hidden="true" /></button>
+        <button className="hz-btn hz-btn-outline" disabled={page <= 1} onClick={prev} aria-label={t("Previous page")}><span>{t("Previous")}</span><ChevronRight size={18} aria-hidden="true" /></button>
       </div>
       <MushafPager page={page} onNext={page < TOTAL_PAGES ? next : null} onPrev={page > 1 ? prev : null}>
         {(p) => <MushafPage page={p} marks={marks} letters={letters} ayahMarks={ayahMarks} />}
       </MushafPager>
       {onTick && (read
-        ? <button className="hz-btn hz-btn-primary th-read-btn th-read-done" disabled={busy} onClick={() => onUntick(page)} title="Tap to undo"><CheckCircle2 size={18} aria-hidden="true" />Read today · tap to undo</button>
-        : <button className="hz-btn hz-btn-primary th-read-btn" disabled={busy} onClick={() => onTick(page)}><Circle size={18} aria-hidden="true" />I've read this page</button>)}
+        ? <button className="hz-btn hz-btn-primary th-read-btn th-read-done" disabled={busy} onClick={() => onUntick(page)} title={t("Tap to undo")}><CheckCircle2 size={18} aria-hidden="true" />{t("Read today · tap to undo")}</button>
+        : <button className="hz-btn hz-btn-primary th-read-btn" disabled={busy} onClick={() => onTick(page)}><Circle size={18} aria-hidden="true" />{t("I've read this page")}</button>)}
       {footer}
     </div></MushafPresent>
   );
@@ -230,18 +233,19 @@ function useAction(refresh) {
 // ---------- teacher's set reading ----------
 
 export function AssignedReading({ repo, data, refresh }) {
+  const { t, q, date } = usePortalLang();
   const { busy, error, run } = useAction(refresh);
   const [open, setOpen] = useState(null); // assignment being read
   const [page, setPage] = useState(1);
   useBackLayer(!!open, () => setOpen(null), "thilawa-reading");
-  if (!data) return <div className="hz"><div className="hz-card hz-muted">Loading…</div></div>;
+  if (!data) return <div className="hz"><div className="hz-card hz-muted">{t("Loading…")}</div></div>;
   const { assignments, today, reading } = data;
   const toggle = (a) => run(() => (a.completedAt ? reopenAssignment(repo, a, reading) : completeAssignment(repo, a, today)));
 
   const marksOf = (a) => data.mistakes.filter((m) => m.assignmentId === a.id && !m.correctedAt && !m.tickedAt);
   const listenedLabel = (a) => {
     const n = data.mistakes.filter((m) => m.assignmentId === a.id && !m.correctedAt).length;
-    return `Teacher listened${n ? ` · ${n} word${n === 1 ? "" : "s"} to correct` : " · no corrections"}`;
+    return `${t("Teacher listened")} · ${n ? t(n === 1 ? "{n} word to correct" : "{n} words to correct", { n }) : t("no corrections")}`;
   };
   if (open) {
     const a = [...assignments, ...data.lessons].find((x) => x.id === open) || null;
@@ -249,19 +253,19 @@ export function AssignedReading({ repo, data, refresh }) {
     const lesson = a.kind === "lesson";
     return (
       <div className="hz">
-        <section className="hz-card th-reader-card" aria-label="Reading from your teacher">
+        <section className="hz-card th-reader-card" aria-label={t("Reading from your teacher")}>
           <div className="hz-row" style={{ marginBottom: 10 }}>
-            <h2 className="hz-h2" style={{ margin: 0 }}><ListChecks size={22} aria-hidden="true" />{lesson ? "Lesson · " : ""}{describePages(a.fromPage, a.toPage)}</h2>
-            <button className="hz-btn hz-btn-ghost" onClick={() => setOpen(null)}><ChevronLeft size={18} aria-hidden="true" />All readings</button>
+            <h2 className="hz-h2" style={{ margin: 0 }}><ListChecks size={22} aria-hidden="true" />{lesson ? `${t("Lesson")} · ` : ""}{q(describePages(a.fromPage, a.toPage))}</h2>
+            <button className="hz-btn hz-btn-ghost" onClick={() => setOpen(null)}><ChevronLeft size={18} aria-hidden="true" />{t("All readings")}</button>
           </div>
-          {a.instructions && <div className="th-instr" style={{ marginBottom: 12 }}>{a.instructions}</div>}
+          {a.instructions && <div className="th-instr" style={{ marginBottom: 12 }} dir="auto">{a.instructions}</div>}
           <LetterChips letters={a.letters} style={{ marginBottom: 12 }} inMushaf />
           {error && <div className="hz-error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
-          {a.checkedAt && <div className="hz-muted" style={{ marginBottom: 10 }}><Highlighter size={14} aria-hidden="true" /> {listenedLabel(a)}. Marked words are highlighted.</div>}
+          {a.checkedAt && <div className="hz-muted" style={{ marginBottom: 10 }}><Highlighter size={14} aria-hidden="true" /> {listenedLabel(a)}. {t("Marked words are highlighted.")}</div>}
           <Reader from={a.fromPage} to={a.toPage} page={page} onPage={setPage} marks={marksOf(a)} letters={a.letters}
             footer={lesson ? null : a.completedAt
-              ? <button className="hz-btn hz-btn-primary th-read-btn th-read-done" disabled={busy} onClick={() => toggle(a)}><CheckCircle2 size={18} aria-hidden="true" />Done · tap to undo</button>
-              : <button className="hz-btn hz-btn-primary th-read-btn" disabled={busy} onClick={() => toggle(a)}><CheckCircle2 size={18} aria-hidden="true" />I've finished this reading</button>} />
+              ? <button className="hz-btn hz-btn-primary th-read-btn th-read-done" disabled={busy} onClick={() => toggle(a)}><CheckCircle2 size={18} aria-hidden="true" />{t("Done · tap to undo")}</button>
+              : <button className="hz-btn hz-btn-primary th-read-btn" disabled={busy} onClick={() => toggle(a)}><CheckCircle2 size={18} aria-hidden="true" />{t("I've finished this reading")}</button>} />
         </section>
       </div>
     );
@@ -269,33 +273,33 @@ export function AssignedReading({ repo, data, refresh }) {
 
   return (
     <div className="hz">
-      <section className="hz-card" aria-label="Reading from your teacher">
-        <h2 className="hz-h2"><ListChecks size={22} aria-hidden="true" />Teacher's Reading</h2>
+      <section className="hz-card" aria-label={t("Reading from your teacher")}>
+        <h2 className="hz-h2"><ListChecks size={22} aria-hidden="true" />{t("Teacher's Reading")}</h2>
         {error && <div className="hz-error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
-        {assignments.length === 0 ? <p className="hz-muted" style={{ margin: 0 }}>Your teacher hasn't set any reading yet.</p> : (
+        {assignments.length === 0 ? <p className="hz-muted" style={{ margin: 0 }}>{t("Your teacher hasn't set any reading yet.")}</p> : (
           <div className="th-list">
             {assignments.map((a) => {
               const late = !a.completedAt && a.dueDate && a.dueDate < today;
               return (
                 <article key={a.id} className={`th-item ${a.completedAt ? "th-item-done" : ""}`}>
                   <button className="th-tick" aria-pressed={!!a.completedAt} disabled={busy} onClick={() => toggle(a)}
-                    aria-label={a.completedAt ? `Untick ${describePages(a.fromPage, a.toPage)}` : `Tick ${describePages(a.fromPage, a.toPage)} as read`}>
+                    aria-label={a.completedAt ? t("Untick {reading}", { reading: q(describePages(a.fromPage, a.toPage)) }) : t("Tick {reading} as read", { reading: q(describePages(a.fromPage, a.toPage)) })}>
                     <CheckCircle2 size={22} aria-hidden="true" />
                   </button>
                   <div className="th-item-body">
-                    <span className="th-item-title">{describePages(a.fromPage, a.toPage)}</span>
-                    {a.instructions && <div className="th-instr">{a.instructions}</div>}
+                    <span className="th-item-title">{q(describePages(a.fromPage, a.toPage))}</span>
+                    {a.instructions && <div className="th-instr" dir="auto">{a.instructions}</div>}
                     <LetterChips letters={a.letters} />
                     <div className="th-meta">
-                      <span>{a.toPage - a.fromPage + 1} page{a.toPage === a.fromPage ? "" : "s"}</span>
-                      {a.dueDate && <span className={late ? "th-due-late" : undefined}><CalendarDays size={13} aria-hidden="true" /> {late ? "Was due" : "Due"} {fmtDate(a.dueDate)}</span>}
-                      {a.completedAt && <span className="hz-badge hz-badge-completed">Done {fmtWhen(a.completedAt)}</span>}
+                      <span>{t(a.toPage === a.fromPage ? "{n} page" : "{n} pages", { n: a.toPage - a.fromPage + 1 })}</span>
+                      {a.dueDate && <span className={late ? "th-due-late" : undefined}><CalendarDays size={13} aria-hidden="true" /> {t(late ? "Was due {date}" : "Due {date}", { date: date(a.dueDate) })}</span>}
+                      {a.completedAt && <span className="hz-badge hz-badge-completed">{t("Done {date}", { date: date(a.completedAt) })}</span>}
                       {a.completedAt && (a.checkedAt
                         ? <span className="hz-badge hz-badge-empty"><Highlighter size={12} aria-hidden="true" /> {listenedLabel(a)}</span>
-                        : <span className="hz-badge hz-badge-pending"><Clock size={12} aria-hidden="true" /> Waiting for your teacher to listen</span>)}
+                        : <span className="hz-badge hz-badge-pending"><Clock size={12} aria-hidden="true" /> {t("Waiting for your teacher to listen")}</span>)}
                     </div>
                   </div>
-                  <button className="hz-btn hz-btn-outline" onClick={() => { setOpen(a.id); setPage(a.fromPage); }}>Read</button>
+                  <button className="hz-btn hz-btn-outline" onClick={() => { setOpen(a.id); setPage(a.fromPage); }}>{t("Read")}</button>
                 </article>
               );
             })}
@@ -310,10 +314,11 @@ export function AssignedReading({ repo, data, refresh }) {
 // ---------- free reading ----------
 
 export function FreeReading({ repo, data, refresh }) {
+  const { t } = usePortalLang();
   const { busy, error, run } = useAction(refresh);
   const [page, setPage] = useState(null);
   useEffect(() => { if (data && page == null) setPage(data.nextFreePage); }, [data, page]);
-  if (!data || page == null) return <div className="hz"><div className="hz-card hz-muted">Loading…</div></div>;
+  if (!data || page == null) return <div className="hz"><div className="hz-card hz-muted">{t("Loading…")}</div></div>;
   const { today, readToday, reading } = data;
   const surahIndex = SURAHS.reduce((found, s, i) => (s.startPage <= page ? i : found), 0);
   const juz = JUZ_START_PAGES.reduce((found, p, i) => (p <= page ? i + 1 : found), 1);
@@ -326,28 +331,28 @@ export function FreeReading({ repo, data, refresh }) {
 
   return (
     <div className="hz">
-      <section className="hz-card" aria-label="Choose where to read">
-        <h2 className="hz-h2"><BookMarked size={22} aria-hidden="true" />Free Reading</h2>
-        <p className="hz-muted" style={{ margin: 0 }}>Read anywhere you like, and tick each page you read.</p>
+      <section className="hz-card" aria-label={t("Choose where to read")}>
+        <h2 className="hz-h2"><BookMarked size={22} aria-hidden="true" />{t("Free Reading")}</h2>
+        <p className="hz-muted" style={{ margin: 0 }}>{t("Read anywhere you like, and tick each page you read.")}</p>
         <div className="th-pick">
-          <div className="hz-field" style={{ marginTop: 0 }}><label htmlFor="th-free-surah">Surah</label>
+          <div className="hz-field" style={{ marginTop: 0 }}><label htmlFor="th-free-surah">{t("Surah")}</label>
             <SurahSelect id="th-free-surah" value={SURAHS[surahIndex].number} onChange={(n) => setPage(SURAHS[n - 1].startPage)} />
           </div>
-          <label className="hz-field" style={{ marginTop: 0 }}><span>Juz</span>
+          <label className="hz-field" style={{ marginTop: 0 }}><span>{t("Juz")}</span>
             <select className="hz-select" value={juz} onChange={(e) => setPage(JUZ_START_PAGES[+e.target.value - 1])}>
-              {JUZ_START_PAGES.map((p, i) => <option key={i} value={i + 1}>Juz {i + 1}</option>)}
+              {JUZ_START_PAGES.map((p, i) => <option key={i} value={i + 1}>{t("Juz {n}", { n: i + 1 })}</option>)}
             </select>
           </label>
-          <label className="hz-field" style={{ marginTop: 0 }}><span>Page</span>
+          <label className="hz-field" style={{ marginTop: 0 }}><span>{t("Page")}</span>
             <select className="hz-select" value={page} onChange={(e) => setPage(+e.target.value)}>
-              {pagesIn(1, TOTAL_PAGES).map((p) => <option key={p} value={p}>Page {p}</option>)}
+              {pagesIn(1, TOTAL_PAGES).map((p) => <option key={p} value={p}>{t("Page {n}", { n: p })}</option>)}
             </select>
           </label>
         </div>
-        {page !== data.nextFreePage && <button className="hz-btn hz-btn-ghost" style={{ marginTop: 8 }} onClick={() => setPage(data.nextFreePage)}>Carry on from page {data.nextFreePage}</button>}
-        {todayPages.length > 0 && <div className="th-today" aria-label="Pages read today">{todayPages.map((p) => <span key={p}>p. {p}</span>)}</div>}
+        {page !== data.nextFreePage && <button className="hz-btn hz-btn-ghost" style={{ marginTop: 8 }} onClick={() => setPage(data.nextFreePage)}>{t("Carry on from page {n}", { n: data.nextFreePage })}</button>}
+        {todayPages.length > 0 && <div className="th-today" aria-label={t("Pages read today")}>{todayPages.map((p) => <span key={p}>{t("p. {n}", { n: p })}</span>)}</div>}
       </section>
-      <section className="hz-card th-reader-card" aria-label={`Page ${page}`}>
+      <section className="hz-card th-reader-card" aria-label={t("Page {n}", { n: page })}>
         {error && <div className="hz-error" role="alert" style={{ marginBottom: 12 }}>{error}</div>}
         <Reader from={1} to={TOTAL_PAGES} page={page} onPage={setPage} readToday={readToday} onTick={tick} onUntick={untick} busy={busy} />
       </section>

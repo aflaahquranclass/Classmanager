@@ -1,6 +1,6 @@
-// Admin → Language: the Dhivehi wording of the public website and of the
-// downloadable Hifz exam report, one tab each, plus the exam and student
-// names written on the report.
+// Admin → Language: the Dhivehi wording of the public website, of the
+// Students Portal and of the downloadable Hifz exam report, one tab each,
+// plus the exam and student names written on the report.
 //
 // Checking: the admin reads each phrase and marks it as checked. A phrase
 // stays checked only while its Dhivehi is the exact text that was checked
@@ -8,7 +8,8 @@
 // the code — puts it back in the "To check" list. The admin's own
 // corrections count as checked.
 //
-// Website wording is saved to site_translations, everything else to
+// Website and Students Portal wording is saved to site_translations (portal
+// phrases under "app:" + their English), everything else to
 // report_translations. A blank en / dv there means "use the default".
 
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -18,6 +19,8 @@ import { TP } from "./shared.jsx";
 import { REPORT_STRINGS, loadThaanaFont, THAANA_FONT, nameKey, examNameKey, examNameToDhivehi } from "./exams/reportStrings.js";
 import { nameToThaana } from "./exams/thaanaNames.js";
 import { SITE_STRINGS, SITE_GROUPS } from "./landing/siteStrings.js";
+import { PORTAL_STRINGS, PORTAL_GROUPS } from "./portalStrings.js";
+import { PORTAL_KEY_PREFIX } from "./portalLang.jsx";
 
 const SITE = "site_translations";
 const REPORT = "report_translations";
@@ -25,6 +28,7 @@ const LONG_REPORT_KEYS = new Set(["noteBody", "summary", "range"]);
 
 const TABS = [
   { key: "site", label: "Website", about: "Everything the public website says in Dhivehi. So far the home page, the menu and the footer are translated." },
+  { key: "portal", label: "Student portal", about: "Everything the Students Portal says when a student switches it to ދިވެހި: sign in, the menu, Hifz, Thilawa, attendance, fees, exams and notifications. Words in {braces} are filled in automatically — keep them as they are." },
   { key: "report", label: "Exam report", about: "The wording of the downloaded Hifz exam report, in English and Dhivehi. Words in {braces} are filled in automatically — keep them as they are." },
   { key: "exams", label: "Exam names", about: "Each scheduled exam's name as it is written at the top of the Dhivehi report. They are translated automatically, word by word." },
   { key: "names", label: "Student names", about: "Each student's name as it is written in the Dhivehi report. Names are spelled automatically from English." },
@@ -35,10 +39,10 @@ const FILTERS = [
   { key: "all", label: "All" },
 ];
 
-const websiteUrl = () => {
-  const { hostname, origin } = window.location;
-  return `${["localhost", "127.0.0.1"].includes(hostname) ? origin : "https://aflaahqc.com"}/?lang=dv`;
-};
+const LOCAL = () => ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const websiteUrl = () => `${LOCAL() ? window.location.origin : "https://aflaahqc.com"}/?lang=dv`;
+// On localhost the portal's demo (sample data, no sign-in) shows every screen.
+const portalUrl = () => (LOCAL() ? `${window.location.origin}/?portal=student&demo=1&lang=dv` : "https://students.aflaahqc.com/?lang=dv");
 
 // Each table's saved rows, { key: row }. select("*") so the page still shows
 // saved wording before the verified_dv column exists.
@@ -62,6 +66,7 @@ export function AdminLanguage({ students = [], showToast }) {
     const item = (tab, table, x) => ({ ...x, tab, table, id: `${table}:${x.key}` });
     return [
       ...SITE_STRINGS.map((x) => item("site", SITE, { ...x, long: x.en.length > 60 })),
+      ...PORTAL_STRINGS.map((x) => item("portal", SITE, { ...x, key: `${PORTAL_KEY_PREFIX}${x.en}`, long: x.en.length > 60 })),
       ...REPORT_STRINGS.map((x) => item("report", REPORT, { ...x, enEditable: true, long: LONG_REPORT_KEYS.has(x.key) })),
       ...examTitles.map((n) => item("exams", REPORT, { key: examNameKey(n), en: n, dv: examNameToDhivehi(n) })),
       ...names.map((n) => item("names", REPORT, { key: nameKey(n), en: n, dv: nameToThaana(n) })),
@@ -164,7 +169,7 @@ export function AdminLanguage({ students = [], showToast }) {
   };
 
   const about = TABS.find((t) => t.key === tab);
-  const groups = tab === "site" ? SITE_GROUPS : tab === "report" ? [...new Set(REPORT_STRINGS.map((x) => x.group))] : [null];
+  const groups = tab === "site" ? SITE_GROUPS : tab === "portal" ? PORTAL_GROUPS : tab === "report" ? [...new Set(REPORT_STRINGS.map((x) => x.group))] : [null];
   const { total, todo } = counts[tab];
 
   return (
@@ -226,7 +231,7 @@ export function AdminLanguage({ students = [], showToast }) {
           <span className="tp-title-icon" aria-hidden="true"><Languages size={22} /></span>
           <div>
             <h1 className="tp-title">Language</h1>
-            <div className="tp-subtext" style={{ margin: 0 }}>Check and correct the Dhivehi on the website and in the exam reports.</div>
+            <div className="tp-subtext" style={{ margin: 0 }}>Check and correct the Dhivehi on the website, in the Students Portal and in the exam reports.</div>
           </div>
         </div>
         <div className="tp-actions">
@@ -275,6 +280,11 @@ export function AdminLanguage({ students = [], showToast }) {
           {tab === "site" && (
             <a className="lg-link" href={websiteUrl()} target="_blank" rel="noreferrer">
               <ExternalLink size={15} aria-hidden="true" />Open the website in Dhivehi
+            </a>
+          )}
+          {tab === "portal" && (
+            <a className="lg-link" href={portalUrl()} target="_blank" rel="noreferrer">
+              <ExternalLink size={15} aria-hidden="true" />Open the Students Portal in Dhivehi
             </a>
           )}
         </div>

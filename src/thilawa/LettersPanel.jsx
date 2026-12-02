@@ -7,6 +7,7 @@
 import { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { ARABIC_LETTERS, sortLetters } from "./engine.js";
+import { usePortalLang } from "../portalLang.jsx";
 
 const CSS = `
   .lp { position: fixed; z-index: 45; top: 0; right: 0; bottom: 0; width: min(360px, 100vw); box-sizing: border-box; display: flex; flex-direction: column;
@@ -92,13 +93,14 @@ export default function LettersPanel({ value, studentName, busy, onChange, onClo
 // The chosen letters as a row of chips, for the student and the teacher's lists.
 // inMushaf: the Mushaf below shows these letters in orange, so say so.
 export function LetterChips({ letters, style, inMushaf = false }) {
+  const { t } = usePortalLang();
   if (!letters?.length) return null;
   return (
     <div className="lc" style={style}>
       <style>{CSS}</style>
-      <span>Letters to improve</span>
+      <span>{t("Letters to improve")}</span>
       {letters.map((l) => <b key={l} lang="ar">{l}</b>)}
-      {inMushaf && <span>· shown in orange in the Mushaf</span>}
+      {inMushaf && <span>· {t("shown in orange in the Mushaf")}</span>}
     </div>
   );
 }

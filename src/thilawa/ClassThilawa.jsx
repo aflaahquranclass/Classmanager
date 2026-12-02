@@ -19,9 +19,11 @@ import SurahAyahPicker from "./SurahAyahPicker.jsx";
 import ClassLesson from "./ClassLesson.jsx";
 import { currentRecitations, recitationMarks } from "./RecitationMarking.jsx";
 import RecitationViewer from "./RecitationViewer.jsx";
-import { Reader, fmtDate } from "./ThilawaStudent.jsx";
+import { Reader } from "./ThilawaStudent.jsx";
+import { usePortalLang } from "../portalLang.jsx";
 
 const fmtWhen = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
 
 export const CLASS_CSS = `
   .ct { display: flex; flex-direction: column; gap: 14px; margin-bottom: 18px; }
@@ -192,6 +194,7 @@ function ReadingForm({ id, fromPage = "", onOpen, onCancel, busy, openLabel }) {
 // onDelete the teacher can add and remove them. folded: the list is under a
 // Show button (the student's page).
 export function TopicsCard({ topics, onAdd = null, onDelete = null, busy = false, error = "", folded = false }) {
+  const { t: tr, date: fmtDate } = usePortalLang();
   const [shown, setShown] = useState(!folded); // the list, folded away until tapped
   const [openId, setOpenId] = useState(null); // the topic showing its date and note
   const [adding, setAdding] = useState(false); // the form for a new topic is shown
@@ -204,9 +207,9 @@ export function TopicsCard({ topics, onAdd = null, onDelete = null, busy = false
   };
   const cancel = () => { setTopic(""); setNote(""); setAdding(false); };
   return (
-    <section className="hz-card" aria-label="Tajweed topics">
+    <section className="hz-card" aria-label={tr("Tajweed topics")}>
       <div className="ct-topics-head">
-        <h2 className="hz-h2"><GraduationCap size={22} aria-hidden="true" />Tajweed topics taken{topics.length > 0 && <span className="hz-muted" style={{ fontWeight: 400 }}>· {topics.length}</span>}</h2>
+        <h2 className="hz-h2"><GraduationCap size={22} aria-hidden="true" />{tr("Tajweed topics taken")}{topics.length > 0 && <span className="hz-muted" style={{ fontWeight: 400 }}>· {topics.length}</span>}</h2>
         {onAdd && !adding && <button type="button" className="hz-btn hz-btn-primary" onClick={() => setAdding(true)}><Plus size={16} aria-hidden="true" />Add topic</button>}
       </div>
       {onAdd && adding && (
@@ -236,26 +239,26 @@ export function TopicsCard({ topics, onAdd = null, onDelete = null, busy = false
       {folded && topics.length > 0 && (
         <button type="button" className="ct-fold" aria-expanded={shown} onClick={() => setShown((x) => !x)}>
           <span className="ct-fold-icon ct-fold-topics" aria-hidden="true"><GraduationCap size={18} /></span>
-          <span>{shown ? "Hide" : "Show"}{!shown && <small>{topics[0].topic}</small>}</span>
+          <span>{shown ? tr("Hide") : tr("Show")}{!shown && <small dir="auto">{topics[0].topic}</small>}</span>
           <ChevronDown size={20} aria-hidden="true" />
         </button>
       )}
       {!shown ? null : topics.length === 0
-        ? <p className="hz-muted" style={{ margin: onAdd ? "14px 0 0" : 0 }}>No topics yet.</p>
+        ? <p className="hz-muted" style={{ margin: onAdd ? "14px 0 0" : 0 }}>{tr("No topics yet.")}</p>
         : (
           <ul className="ct-topics" style={{ marginTop: 14 }}>
             {topics.map((t) => (
               <li key={t.id} className={openId === t.id ? "ct-topic-open" : undefined}>
                 <button type="button" className="ct-topic-row" aria-expanded={openId === t.id} aria-controls={`ct-topic-${t.id}`} onClick={() => setOpenId((o) => (o === t.id ? null : t.id))}>
                   <span className="ct-topic-icon" aria-hidden="true"><GraduationCap size={18} /></span>
-                  <b>{t.topic}</b>
+                  <b dir="auto">{t.topic}</b>
                   <ChevronDown size={18} className="ct-topic-chev" aria-hidden="true" />
                 </button>
                 {openId === t.id && (
                   <div className="ct-topic-detail" id={`ct-topic-${t.id}`}>
                     <div>
                       <small><CalendarDays size={12} aria-hidden="true" style={{ verticalAlign: "-2px" }} /> {fmtDate(t.taughtOn)}</small>
-                      {t.note && <p>{t.note}</p>}
+                      {t.note && <p dir="auto">{t.note}</p>}
                     </div>
                     {onDelete && <button className="ct-del" disabled={busy} aria-label={`Delete ${t.topic}`} title="Delete" onClick={() => onDelete(t)}><Trash2 size={16} aria-hidden="true" /></button>}
                   </div>
@@ -273,9 +276,10 @@ export function TopicsCard({ topics, onAdd = null, onDelete = null, busy = false
 // newest first. The teacher marks them on the Mushaf (tapping ayah numbers,
 // see RecitationMarking.jsx) or here. With onSave / onDelete / onStartNext
 // the teacher saves a day's ayahs, removes one, and starts the next one today.
-const pagesOf = (r) => (r.fromPage === r.toPage ? `page ${r.fromPage}` : `pages ${r.fromPage}–${r.toPage}`);
 const HISTORY_SHOWN = 7;
 export function RecitationCard({ recitations = [], onSave = null, onDelete = null, onStartNext = null, busy = false, error = "" }) {
+  const { t: tr, date: fmtDate } = usePortalLang();
+  const pagesOf = (r) => (r.fromPage === r.toPage ? tr("page {n}", { n: r.fromPage }) : tr("pages {from}–{to}", { from: r.fromPage, to: r.toPage }));
   const today = localDate(new Date(), browserTimezone());
   const [adding, setAdding] = useState(false);
   const [picked, setPicked] = useState(null);
@@ -293,14 +297,14 @@ export function RecitationCard({ recitations = [], onSave = null, onDelete = nul
     if (ok) { setAdding(false); setPicked(null); setDay(today); }
   };
   const cancel = () => { setAdding(false); setPicked(null); setDay(today); };
-  const view = (r, what) => <button type="button" className="hz-btn hz-btn-outline ct-view" aria-label={`View ${r.label} (${what}) in the Mushaf`} title="View in the Mushaf" onClick={() => setViewing(r)}><BookOpen size={15} aria-hidden="true" /><span>View</span></button>;
+  const view = (r, what) => <button type="button" className="hz-btn hz-btn-outline ct-view" aria-label={tr("View {label} ({what}) in the Mushaf", { label: r.label, what })} title={tr("View in the Mushaf")} onClick={() => setViewing(r)}><BookOpen size={15} aria-hidden="true" /><span>{tr("View")}</span></button>;
   const del = (r, what) => onDelete && <button className="ct-del" disabled={busy} aria-label={`Delete ${r.label} (${what})`} title="Delete" onClick={() => onDelete(r, what)}><Trash2 size={16} aria-hidden="true" /></button>;
 
   return (
-    <section className="hz-card" aria-label="Today's recitation">
+    <section className="hz-card" aria-label={tr("Today's recitation")}>
       {viewing && <RecitationViewer recitation={viewing} onClose={() => setViewing(null)} />}
       <div className="ct-topics-head">
-        <h2 className="hz-h2"><Mic size={22} aria-hidden="true" />Today's recitation</h2>
+        <h2 className="hz-h2"><Mic size={22} aria-hidden="true" />{tr("Today's recitation")}</h2>
         {onSave && !adding && <button type="button" className="hz-btn hz-btn-primary" onClick={() => setAdding(true)}><Plus size={16} aria-hidden="true" />Mark ayahs</button>}
       </div>
       {onSave && adding && (
@@ -319,7 +323,7 @@ export function RecitationCard({ recitations = [], onSave = null, onDelete = nul
       {onSave && error && <div className="hz-error" role="alert" style={{ marginTop: 12 }}>{error}</div>}
       <button type="button" className="ct-fold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="ct-fold-icon" aria-hidden="true"><History size={18} /></span>
-        <span>{open ? "Hide" : "Show"}
+        <span>{open ? tr("Hide") : tr("Show")}
           {current && !open && <small>{current.label}</small>}</span>
         <ChevronDown size={20} aria-hidden="true" />
       </button>
@@ -327,23 +331,23 @@ export function RecitationCard({ recitations = [], onSave = null, onDelete = nul
       {current ? (
         <div className="ct-today">
           <span className="ct-today-icon" aria-hidden="true"><Mic size={20} /></span>
-          <div><small>{current.recitedOn === today ? "Today" : fmtDate(current.recitedOn)}</small><b>{current.label}</b><span>{pagesOf(current)}</span></div>
-          {view(current, "current")}
+          <div><small>{current.recitedOn === today ? tr("Today") : fmtDate(current.recitedOn)}</small><b>{current.label}</b><span>{pagesOf(current)}</span></div>
+          {view(current, tr("current"))}
           {del(current, current.recitedOn === today ? "today" : fmtDate(current.recitedOn))}
         </div>
       ) : null}
       {next && (
         <div className="ct-today ct-next">
           <span className="ct-today-icon" aria-hidden="true"><ArrowRight size={20} /></span>
-          <div><small>Next</small><b>{next.label}</b><span>{pagesOf(next)}</span></div>
-          {view(next, "next")}
+          <div><small>{tr("Next")}</small><b>{next.label}</b><span>{pagesOf(next)}</span></div>
+          {view(next, tr("next"))}
           {onStartNext && current?.recitedOn !== today && <button type="button" className="hz-btn hz-btn-outline" disabled={busy} onClick={onStartNext}>Start it today</button>}
           {del(next, "next")}
         </div>
       )}
       {before.length > 0 && (
         <>
-          <div className="ct-history-title"><History size={14} aria-hidden="true" />History</div>
+          <div className="ct-history-title"><History size={14} aria-hidden="true" />{tr("History")}</div>
           <ul className="ct-history">
             {shown.map((r) => (
               <li key={r.id}>
@@ -355,7 +359,7 @@ export function RecitationCard({ recitations = [], onSave = null, onDelete = nul
             ))}
           </ul>
           {before.length > HISTORY_SHOWN && (
-            <button type="button" className="hz-btn hz-btn-ghost ct-more" onClick={() => setAll((x) => !x)}>{all ? "Show less" : `Show all ${before.length} days`}</button>
+            <button type="button" className="hz-btn hz-btn-ghost ct-more" onClick={() => setAll((x) => !x)}>{all ? tr("Show less") : tr("Show all {n} days", { n: before.length })}</button>
           )}
         </>
       )}
@@ -492,6 +496,7 @@ export function TeacherClassPanel({ className, students, classRepo, teacherId, m
 // the Tajweed topics.
 // data: the student's Thilawa summary (their marked words, letters, notes).
 export function StudentClassReading({ classRepo, data, onGo }) {
+  const { t, q, date: fmtDate } = usePortalLang();
   const { state, error } = useClassThilawa(classRepo);
   const [page, setPage] = useState(null);
   const [follow, setFollow] = useState(true);
@@ -499,8 +504,8 @@ export function StudentClassReading({ classRepo, data, onGo }) {
   const teacherPage = reading?.page ?? null;
   useEffect(() => { if (follow && teacherPage) setPage(teacherPage); }, [follow, teacherPage, reading?.id]);
 
-  if (!classRepo) return <div className="hz"><div className="hz-card hz-muted">You aren't in a class yet. Ask the admin to put you in your class.</div></div>;
-  if (!state) return <div className="hz">{error ? <div className="hz-error" role="alert">{error}</div> : <div className="hz-card hz-muted">Loading your class reading…</div>}</div>;
+  if (!classRepo) return <div className="hz"><div className="hz-card hz-muted">{t("You aren't in a class yet. Ask the admin to put you in your class.")}</div></div>;
+  if (!state) return <div className="hz">{error ? <div className="hz-error" role="alert">{error}</div> : <div className="hz-card hz-muted">{t("Loading your class reading…")}</div>}</div>;
 
   const marks = (data?.mistakes || []).filter((m) => !m.correctedAt && !m.tickedAt);
   const words = new Set(marks.map((m) => `${m.verseKey}:${m.position}`)).size; // a word marked on two days is one word
@@ -514,35 +519,35 @@ export function StudentClassReading({ classRepo, data, onGo }) {
   return (
     <div className="hz">
       <style>{CLASS_CSS}</style>
-      <section className="hz-card ct-reading" aria-label="Class reading">
+      <section className="hz-card ct-reading" aria-label={t("Class reading")}>
         <header className="ct-head">
           <span className="ct-head-icon"><BookOpen size={24} aria-hidden="true" /></span>
           <div className="ct-head-text">
-            <small>Class reading</small>
-            <h2>{reading ? readingTitle(reading) : "Not open yet"}</h2>
-            {reading && <span>{describePages(reading.fromPage, reading.toPage)}</span>}
+            <small>{t("Class reading")}</small>
+            <h2>{reading ? q(readingTitle(reading)) : t("Not open yet")}</h2>
+            {reading && <span>{q(describePages(reading.fromPage, reading.toPage))}</span>}
           </div>
         </header>
         {!reading && (
           <div className="ct-body">
-            <button className="hz-btn hz-btn-outline" style={{ alignSelf: "flex-start" }} onClick={() => onGo?.("thilawa-free")}><BookMarked size={16} aria-hidden="true" />Free Reading</button>
+            <button className="hz-btn hz-btn-outline" style={{ alignSelf: "flex-start" }} onClick={() => onGo?.("thilawa-free")}><BookMarked size={16} aria-hidden="true" />{t("Free Reading")}</button>
           </div>
         )}
       </section>
 
       {reading && (
-        <section className="hz-card ct-reader-card" aria-label={`Page ${shown}`}>
+        <section className="hz-card ct-reader-card" aria-label={t("Page {n}", { n: shown })}>
           <div className="ct-follow" style={{ marginBottom: 10 }}>
             <Navigation size={16} color="#176FD1" aria-hidden="true" />
-            <span>Your class is on <b>page {teacherPage}</b></span>
-            {(shown !== teacherPage || !follow) && <button className="hz-btn hz-btn-primary" onClick={() => setFollow(true)}>Go to page {teacherPage}</button>}
+            <span>{t("Your class is on")} <b>{t("page {n}", { n: teacherPage })}</b></span>
+            {(shown !== teacherPage || !follow) && <button className="hz-btn hz-btn-primary" onClick={() => setFollow(true)}>{t("Go to page {n}", { n: teacherPage })}</button>}
           </div>
           {(current || next || marks.length > 0 || letters.length > 0) && (
-            <div className="ct-key" aria-label="Colours in the Mushaf">
-              {current && <span><i className="ct-key-today" />{current.recitedOn === today ? "Today" : fmtDate(current.recitedOn)}: <b>{current.label}</b></span>}
-              {next && <span><i className="ct-key-next" />Next: <b>{next.label}</b></span>}
-              {marks.length > 0 && <span><i className="ct-key-words" />Your words to correct: <b>{words}</b></span>}
-              {letters.length > 0 && <span><i className="ct-key-letters" />Letters: <b lang="ar" className="ct-key-ar">{letters.join(" ")}</b></span>}
+            <div className="ct-key" aria-label={t("Colours in the Mushaf")}>
+              {current && <span><i className="ct-key-today" />{current.recitedOn === today ? t("Today") : fmtDate(current.recitedOn)}: <b>{current.label}</b></span>}
+              {next && <span><i className="ct-key-next" />{t("Next")}: <b>{next.label}</b></span>}
+              {marks.length > 0 && <span><i className="ct-key-words" />{t("Your words to correct")}: <b>{words}</b></span>}
+              {letters.length > 0 && <span><i className="ct-key-letters" />{t("Letters")}: <b lang="ar" className="ct-key-ar">{letters.join(" ")}</b></span>}
             </div>
           )}
           <Reader from={reading.fromPage} to={reading.toPage} page={shown} onPage={turn} marks={marks} letters={letters} ayahMarks={recitationMarks(state.recitations)} />
@@ -550,18 +555,18 @@ export function StudentClassReading({ classRepo, data, onGo }) {
       )}
 
       {!reading && lastPart && marks.length > 0 && (
-        <section className="hz-card ct-reader-card" aria-label="Your words to correct">
-          <div className="ct-key"><span><i className="ct-key-words" />Your words to correct: <b>{words}</b></span>
-            {letters.length > 0 && <span><i className="ct-key-letters" />Letters: <b lang="ar" className="ct-key-ar">{letters.join(" ")}</b></span>}</div>
+        <section className="hz-card ct-reader-card" aria-label={t("Your words to correct")}>
+          <div className="ct-key"><span><i className="ct-key-words" />{t("Your words to correct")}: <b>{words}</b></span>
+            {letters.length > 0 && <span><i className="ct-key-letters" />{t("Letters")}: <b lang="ar" className="ct-key-ar">{letters.join(" ")}</b></span>}</div>
           <Reader from={lastPart.fromPage} to={lastPart.toPage} page={page ?? marks[0].page ?? lastPart.fromPage} onPage={setPage} marks={marks} letters={letters} />
         </section>
       )}
 
       {note && (
-        <section className="hz-card ct-note" aria-label="Teacher's note">
-          <h2 className="hz-h2"><StickyNote size={22} aria-hidden="true" />Teacher's note</h2>
-          <p>{note.body}</p>
-          <small>{fmtWhen(note.createdAt)}</small>
+        <section className="hz-card ct-note" aria-label={t("Teacher's note")}>
+          <h2 className="hz-h2"><StickyNote size={22} aria-hidden="true" />{t("Teacher's note")}</h2>
+          <p dir="auto">{note.body}</p>
+          <small>{fmtDate(note.createdAt)}</small>
         </section>
       )}
 

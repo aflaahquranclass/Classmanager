@@ -9,6 +9,7 @@ import { supabase } from "../supabaseClient.js";
 import { TP } from "../shared.jsx";
 import { THAANA_FONT, loadThaanaFont } from "../exams/reportStrings.js";
 import { hasThaana } from "./thaanaKeyboard.js";
+import { usePortalLang } from "../portalLang.jsx";
 import { pushState, enablePush, disablePush, refreshPush, clearAppBadge, INSTALL_GUIDE_URL } from "./push.js";
 
 const PUSH_TEXT = {
@@ -71,13 +72,13 @@ function useInbox() {
   return [items, setInbox, fetchInbox];
 }
 
-function fmtWhen(iso) {
+function fmtWhen(iso, t, date) {
   const d = new Date(iso);
   const mins = Math.round((Date.now() - d) / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins} min ago`;
-  if (mins < 24 * 60) return `${Math.round(mins / 60)} h ago`;
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  if (mins < 1) return t("Just now");
+  if (mins < 60) return t("{n} min ago", { n: mins });
+  if (mins < 24 * 60) return t("{n} h ago", { n: Math.round(mins / 60) });
+  return date(d);
 }
 
 // className styles the trigger button; `onDark` gives it the translucent
@@ -85,6 +86,7 @@ function fmtWhen(iso) {
 // draws it as a tab of the phone's bottom bar ("Alerts"), with the inbox
 // opening above it.
 export function NotificationBell({ className = "", onDark = false, tab = false }) {
+  const { t, date } = usePortalLang();
   const [items, setItems, load] = useInbox();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null); // panel's { top, left }, under the bell
@@ -176,14 +178,14 @@ export function NotificationBell({ className = "", onDark = false, tab = false }
         ref={buttonRef}
         type="button"
         className={`nb-trigger no-print ${onDark ? "nb-on-dark" : ""} ${tab ? "mtb-tab" : ""} ${className}`}
-        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+        aria-label={unread ? t("Notifications, {n} unread", { n: unread }) : t("Notifications")}
         aria-expanded={open}
         onClick={toggle}
       >
         {tab ? (
           <>
             <span className="mtb-ic"><Bell size={22} aria-hidden="true" />{unread > 0 && <span className="nb-count" aria-hidden="true">{unread > 9 ? "9+" : unread}</span>}</span>
-            Alerts
+            {t("Alerts")}
           </>
         ) : (
           <>
@@ -193,34 +195,34 @@ export function NotificationBell({ className = "", onDark = false, tab = false }
         )}
       </button>
       {open && (
-        <div ref={panelRef} className="nb-panel" role="dialog" aria-label="Notifications" style={pos || undefined}>
+        <div ref={panelRef} className="nb-panel" role="dialog" aria-label={t("Notifications")} style={pos || undefined}>
           <div className="nb-head">
-            Notifications
-            <button type="button" className="nb-close" aria-label="Close notifications" onClick={() => setOpen(false)}><X size={18} aria-hidden="true" /></button>
+            {t("Notifications")}
+            <button type="button" className="nb-close" aria-label={t("Close notifications")} onClick={() => setOpen(false)}><X size={18} aria-hidden="true" /></button>
           </div>
           {push && (
             <div className="nb-push">
               <Smartphone size={18} aria-hidden="true" />
-              <span>{PUSH_TEXT[push]}</span>
+              <span>{t(PUSH_TEXT[push])}</span>
               {(push === "off" || push === "on") && (
                 <button type="button" className={`nb-push-btn ${push === "on" ? "nb-push-off" : ""}`} disabled={pushBusy} onClick={togglePush}>
-                  {push === "on" ? "Turn off" : "Turn on"}
+                  {push === "on" ? t("Turn off") : t("Turn on")}
                 </button>
               )}
               {(push === "install" || push === "unsupported" || push === "blocked") && (
-                <a className="nb-push-btn" href={INSTALL_GUIDE_URL} target="_blank" rel="noreferrer">How to</a>
+                <a className="nb-push-btn" href={INSTALL_GUIDE_URL} target="_blank" rel="noreferrer">{t("How to")}</a>
               )}
             </div>
           )}
           <div className="nb-list">
-            {!items.length ? <div className="nb-empty">No notifications yet.</div> : items.map((i) => {
+            {!items.length ? <div className="nb-empty">{t("No notifications yet.")}</div> : items.map((i) => {
               const isNew = !i.read_at || i.wasUnread;
               const n = { ...i.notifications, body: i.body || i.notifications.body };
               return (
                 <div key={i.id} className={`nb-item ${isNew ? "nb-item-new" : ""}`}>
-                  {n.title && <div className={`nb-item-title ${hasThaana(n.title) ? "nb-dv" : ""}`} dir="auto">{isNew && <span className="nb-dot" aria-label="New" />}{n.title}</div>}
-                  <div className={`nb-item-body ${hasThaana(n.body) ? "nb-dv" : ""}`} dir="auto">{!n.title && isNew && <span className="nb-dot" aria-label="New" style={{ display: "inline-block", marginRight: "6px" }} />}{n.body}</div>
-                  <div className="nb-item-when">{fmtWhen(i.created_at)}</div>
+                  {n.title && <div className={`nb-item-title ${hasThaana(n.title) ? "nb-dv" : ""}`} dir="auto">{isNew && <span className="nb-dot" aria-label={t("New")} />}{n.title}</div>}
+                  <div className={`nb-item-body ${hasThaana(n.body) ? "nb-dv" : ""}`} dir="auto">{!n.title && isNew && <span className="nb-dot" aria-label={t("New")} style={{ display: "inline-block", marginRight: "6px" }} />}{n.body}</div>
+                  <div className="nb-item-when">{fmtWhen(i.created_at, t, date)}</div>
                 </div>
               );
             })}

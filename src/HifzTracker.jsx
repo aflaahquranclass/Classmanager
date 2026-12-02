@@ -18,6 +18,7 @@ import SurahSelect from "./hifz/SurahSelect.jsx";
 import MushafPage, { MushafPresent, MushafPager } from "./thilawa/MushafPage.jsx";
 import { MistakeTag } from "./thilawa/MistakeCategories.jsx";
 import { mistakeColors } from "./thilawa/engine.js";
+import { usePortalLang } from "./portalLang.jsx";
 
 export const ACTIVITY_INFO = {
   short: { title: ACTIVITY_TITLES.short, Icon: RotateCw },
@@ -328,12 +329,13 @@ export function PositionPicker({ label, unit, onChange, allowLine = true, minPag
 
 // "p. 45 – 46 · Al-Baqarah · Ayah 197 – 210"
 export function PortionText({ task }) {
+  const { t, q } = usePortalLang();
   const r = [task.start, task.end];
   return (
     <div className="hz-portion">
-      {describeRange(r)} <span className="hz-muted" style={{ fontWeight: 400 }}>· {describeAmount(task.end - task.start)}</span>
+      {q(describeRange(r))} <span className="hz-muted" style={{ fontWeight: 400 }}>· {q(describeAmount(task.end - task.start))}</span>
       <small>{surahNames(r)}</small>
-      <small className="hz-ayah">Ayah {describeAyahs(task)}</small>
+      <small className="hz-ayah">{t("Ayah")} {describeAyahs(task)}</small>
     </div>
   );
 }
@@ -355,6 +357,7 @@ export function PortionText({ task }) {
 // student's name) shows at the top in full screen.
 const NO_MARKS = [];
 export function TaskReader({ task, page: focus = null, mistakes, onWordTap, selectedKey, showCorrected = false, header = null, children, fade = true, compact = false, ayahMarks = null, onAyahTap = null, selectedAyah = null, who = null, finish = null }) {
+  const { t } = usePortalLang();
   const pages = task ? taskPages(task) : [focus ?? 1];
   const first = pages[0];
   const last = pages[pages.length - 1];
@@ -391,8 +394,8 @@ export function TaskReader({ task, page: focus = null, mistakes, onWordTap, sele
   const [jumpOpen, setJumpOpen] = useState(false);
   const go = compact && (
     <div className="hz-go">
-      <button type="button" className="hz-btn hz-btn-outline hz-go-main" aria-expanded={jumpOpen} aria-label="Go to a surah or page" onClick={() => setJumpOpen((o) => !o)}>
-        <span>{surahsOnPages(shown, shown)[0]?.name} · p. {shown}</span><ChevronDown size={16} aria-hidden="true" />
+      <button type="button" className="hz-btn hz-btn-outline hz-go-main" aria-expanded={jumpOpen} aria-label={t("Go to a surah or page")} onClick={() => setJumpOpen((o) => !o)}>
+        <span>{surahsOnPages(shown, shown)[0]?.name} · {t("p. {n}", { n: shown })}</span><ChevronDown size={16} aria-hidden="true" />
       </button>
     </div>
   );
@@ -401,14 +404,14 @@ export function TaskReader({ task, page: focus = null, mistakes, onWordTap, sele
       {header}
       {compact ? (jumpOpen && <PageJump page={shown} onGo={(p) => { setPage(p); setJumpOpen(false); }} />) : (
       <div className="hz-reader-nav">
-        <button className="hz-btn hz-btn-outline" disabled={shown >= TOTAL_PAGES} onClick={next} aria-label="Next page"><ChevronLeft size={18} aria-hidden="true" /><span>Next</span></button>
-        <div className="hz-reader-title">Page {shown} · {surahsOnPages(shown, shown).map((s) => s.name).join(", ")}
+        <button className="hz-btn hz-btn-outline" disabled={shown >= TOTAL_PAGES} onClick={next} aria-label={t("Next page")}><ChevronLeft size={18} aria-hidden="true" /><span>{t("Next")}</span></button>
+        <div className="hz-reader-title">{t("Page {n}", { n: shown })} · {surahsOnPages(shown, shown).map((s) => s.name).join(", ")}
           <small>{inTask
-            ? (pages.length > 1 ? `Page ${shown - first + 1} of ${pages.length} of the portion` : `Juz ${JUZ_START_PAGES.filter((p) => p <= shown).length} · the portion's page`)
-            : <span className="hz-out">Outside the portion · <button type="button" className="hz-btn hz-btn-ghost hz-back-portion" onClick={() => setPage(first)}>back to page {first}</button></span>}
-            {open ? ` · ${open} mistake${open === 1 ? "" : "s"} here` : ""}</small>
+            ? (pages.length > 1 ? t("Page {n} of {total} of the portion", { n: shown - first + 1, total: pages.length }) : `${t("Juz {n}", { n: JUZ_START_PAGES.filter((p) => p <= shown).length })} · ${t("the portion's page")}`)
+            : <span className="hz-out">{t("Outside the portion")} · <button type="button" className="hz-btn hz-btn-ghost hz-back-portion" onClick={() => setPage(first)}>{t("back to page {n}", { n: first })}</button></span>}
+            {open ? ` · ${t(open === 1 ? "{n} mistake here" : "{n} mistakes here", { n: open })}` : ""}</small>
         </div>
-        <button className="hz-btn hz-btn-outline" disabled={shown <= 1} onClick={prev} aria-label="Previous page"><span>Previous</span><ChevronRight size={18} aria-hidden="true" /></button>
+        <button className="hz-btn hz-btn-outline" disabled={shown <= 1} onClick={prev} aria-label={t("Previous page")}><span>{t("Previous")}</span><ChevronRight size={18} aria-hidden="true" /></button>
       </div>)}
       <MushafPager page={shown} onNext={shown < TOTAL_PAGES ? next : null} onPrev={shown > 1 ? prev : null}>
         {(p, current) => <MushafPage page={p} range={fade && task && p >= first && p <= last ? [task.start, task.end] : null} marks={marksByPage.get(p) || NO_MARKS} showCorrected={showCorrected} ayahMarks={marks}
@@ -421,16 +424,17 @@ export function TaskReader({ task, page: focus = null, mistakes, onWordTap, sele
 
 // Go anywhere in the Mushaf: a surah (its first page) or a page number.
 function PageJump({ page, onGo }) {
+  const { t } = usePortalLang();
   const [text, setText] = useState(String(page));
   useEffect(() => { setText(String(page)); }, [page]);
   const surah = surahsOnPages(page, page)[0];
   const go = (v) => { const p = Math.round(+v); if (p >= 1 && p <= TOTAL_PAGES) onGo(p); else setText(String(page)); };
   return (
     <div className="hz-jump">
-      <span>Go to</span>
-      <SurahSelect ariaLabel="Surah" value={surah?.number || 1} onChange={(n) => onGo(SURAHS[n - 1].startPage)} />
-      <span>page</span>
-      <input className="hz-input" type="number" inputMode="numeric" min={1} max={TOTAL_PAGES} aria-label="Page" value={text}
+      <span>{t("Go to")}</span>
+      <SurahSelect ariaLabel={t("Surah")} value={surah?.number || 1} onChange={(n) => onGo(SURAHS[n - 1].startPage)} />
+      <span>{t("page")}</span>
+      <input className="hz-input" type="number" inputMode="numeric" min={1} max={TOTAL_PAGES} aria-label={t("Page")} value={text}
         onChange={(e) => setText(e.target.value)} onBlur={(e) => go(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(e.currentTarget.value); } }} />
     </div>
@@ -442,17 +446,19 @@ function PageJump({ page, onGo }) {
 // leaving the Mushaf. done(task) → shows a tick.
 const TAB_SHORT = { short: "Short", new: "Hifz", long: "Long" };
 export function TaskTabs({ tasks, current, onPick, done = () => false }) {
+  const { t: tr } = usePortalLang();
   if (tasks.length < 2) return null;
   return (
-    <div className="hz-tabs" role="tablist" aria-label="The day's tasks">
+    <div className="hz-tabs" role="tablist" aria-label={tr("The day's tasks")}>
       {tasks.map((t, i) => {
-        const { title, Icon } = ACTIVITY_INFO[t.activity];
+        const { Icon } = ACTIVITY_INFO[t.activity];
+        const title = tr(ACTIVITY_INFO[t.activity].title);
         const on = t.id === current?.id;
         const ok = done(t);
         return (
-          <button key={t.id} type="button" role="tab" aria-selected={on} aria-label={`${title}${ok ? ", finished" : ""}`} className={`hz-tab hz-tab-${t.activity} ${on ? "hz-tab-on" : ""} ${ok ? "hz-tab-done" : ""}`} onClick={() => !on && onPick(t)}>
+          <button key={t.id} type="button" role="tab" aria-selected={on} aria-label={ok ? tr("{task}, finished", { task: title }) : title} className={`hz-tab hz-tab-${t.activity} ${on ? "hz-tab-on" : ""} ${ok ? "hz-tab-done" : ""}`} onClick={() => !on && onPick(t)}>
             <span className="hz-tab-n" aria-hidden="true">{ok ? <Check size={14} strokeWidth={3} /> : i + 1}</span>
-            <Icon size={16} aria-hidden="true" /><span className="hz-tab-label">{title}</span><span className="hz-tab-abbr">{TAB_SHORT[t.activity]}</span>
+            <Icon size={16} aria-hidden="true" /><span className="hz-tab-label">{title}</span><span className="hz-tab-abbr">{tr(TAB_SHORT[t.activity])}</span>
           </button>
         );
       })}
@@ -469,35 +475,37 @@ const STATUS_LABEL = { completed: "Done", submitted: "Finished", partial: "Not d
 // finish (Undo once finished). The teacher's note, mistakes to fix and
 // "waiting for your teacher" show as small lines under the row.
 function StudentTaskCard({ task, step, today, mistakes, open, onOpen, onToggle, busy }) {
-  const { title, Icon } = ACTIVITY_INFO[task.activity];
+  const { t, q, date } = usePortalLang();
+  const { Icon } = ACTIVITY_INFO[task.activity];
+  const title = t(ACTIVITY_INFO[task.activity].title);
   const status = statusOf(task, today);
   const finished = status === "completed" || status === "submitted";
   const count = mistakesForTask(task, mistakes).length;
   const r = [task.start, task.end];
   const extras = task.taskDate !== today || task.notes || count > 0 || status === "submitted";
   return (
-    <article id={`hzs-task-${task.id}`} className={`hzs-task hzs-${status} ${open ? "hzs-open" : ""}`} aria-label={`Step ${step}: ${title}, ${STATUS_LABEL[status]}`}>
+    <article id={`hzs-task-${task.id}`} className={`hzs-task hzs-${status} ${open ? "hzs-open" : ""}`} aria-label={t("Step {n}: {task}, {status}", { n: step, task: title, status: t(STATUS_LABEL[status]) })}>
       <div className="hzs-row">
         <span className="hzs-icon" aria-hidden="true">{finished ? <CheckCircle2 size={20} /> : <Icon size={20} strokeWidth={1.9} />}</span>
         <div className="hzs-text">
           <b>{title}</b>
-          <span className="hzs-pages">{describeRange(r)}</span>
+          <span className="hzs-pages">{q(describeRange(r))}</span>
           <span>{describeAyahs(task)}</span>
         </div>
         <button type="button" className={`hzs-ib hzs-ib-outline ${open ? "hzs-ib-on" : ""}`} onClick={onOpen} aria-expanded={open}
-          aria-label={open ? `Close the Mushaf for ${title}` : `Open the Mushaf for ${title}`} title={open ? "Close Mushaf" : "Open Mushaf"}>
+          aria-label={open ? t("Close the Mushaf for {task}", { task: title }) : t("Open the Mushaf for {task}", { task: title })} title={open ? t("Close Mushaf") : t("Open Mushaf")}>
           {open ? <X size={18} aria-hidden="true" /> : <BookOpen size={18} aria-hidden="true" />}
         </button>
         {status === "completed" ? null : status === "submitted"
-          ? <button type="button" className="hzs-ib hzs-ib-undo" disabled={busy} onClick={() => onToggle(task, false)} aria-label={`Undo: ${title} not finished yet`} title="Undo"><Undo2 size={18} aria-hidden="true" /></button>
-          : <button type="button" className="hzs-ib hzs-ib-done" disabled={busy} onClick={() => onToggle(task, true)} aria-label={`I've finished ${title}`} title="I've finished"><Check size={20} strokeWidth={2.6} aria-hidden="true" /></button>}
+          ? <button type="button" className="hzs-ib hzs-ib-undo" disabled={busy} onClick={() => onToggle(task, false)} aria-label={t("Undo: {task} not finished yet", { task: title })} title={t("Undo")}><Undo2 size={18} aria-hidden="true" /></button>
+          : <button type="button" className="hzs-ib hzs-ib-done" disabled={busy} onClick={() => onToggle(task, true)} aria-label={t("I've finished {task}", { task: title })} title={t("I've finished")}><Check size={20} strokeWidth={2.6} aria-hidden="true" /></button>}
       </div>
       {extras && (
         <div className="hzs-extra">
-          {task.taskDate !== today && <span className="hzs-line"><CalendarDays size={13} aria-hidden="true" />Set for {fmtDay(task.taskDate)}</span>}
-          {task.notes && <span className="hzs-note">{task.notes}</span>}
-          {count > 0 && <span className="hz-mistake-badge"><Highlighter size={13} aria-hidden="true" />{count} mistake{count === 1 ? "" : "s"} to fix</span>}
-          {status === "submitted" && <span className="hzs-line hzs-wait"><Clock size={13} aria-hidden="true" />Waiting for your teacher to listen and approve</span>}
+          {task.taskDate !== today && <span className="hzs-line"><CalendarDays size={13} aria-hidden="true" />{t("Set for {date}", { date: date(task.taskDate, "wdm") })}</span>}
+          {task.notes && <span className="hzs-note" dir="auto">{task.notes}</span>}
+          {count > 0 && <span className="hz-mistake-badge"><Highlighter size={13} aria-hidden="true" />{t(count === 1 ? "{n} mistake to fix" : "{n} mistakes to fix", { n: count })}</span>}
+          {status === "submitted" && <span className="hzs-line hzs-wait"><Clock size={13} aria-hidden="true" />{t("Waiting for your teacher to listen and approve")}</span>}
         </div>
       )}
     </article>
@@ -615,6 +623,7 @@ export function useHifz(repo, onSummary) {
 // Asked the first time a Hifz student opens the portal (required, can't be
 // closed), and changeable later from the Hifz Tracker.
 export function GoalYearDialog({ initial = null, required = false, onSave, onClose }) {
+  const { t } = usePortalLang();
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -627,8 +636,8 @@ export function GoalYearDialog({ initial = null, required = false, onSave, onClo
   return (
     <div className="hz-modal-back" style={{ zIndex: 1000 }} role="dialog" aria-modal="true" aria-labelledby="hz-goal-title">
       <div className="hz-modal hz">
-        <h3 id="hz-goal-title" className="hz-q" style={{ display: "flex", alignItems: "center", gap: 10 }}><CalendarClock size={22} color={TP.blue} aria-hidden="true" />{required ? "Your Hifz goal" : "Change your Hifz goal"}</h3>
-        <p className="hz-muted" style={{ marginTop: 0 }}>By which year do you want to finish memorising the whole Quran?{required ? " You can change it later." : ""}</p>
+        <h3 id="hz-goal-title" className="hz-q" style={{ display: "flex", alignItems: "center", gap: 10 }}><CalendarClock size={22} color={TP.blue} aria-hidden="true" />{required ? t("Your Hifz goal") : t("Change your Hifz goal")}</h3>
+        <p className="hz-muted" style={{ marginTop: 0 }}>{t("By which year do you want to finish memorising the whole Quran?")}{required ? ` ${t("You can change it later.")}` : ""}</p>
         <div className="hz-chips">
           {Array.from({ length: 16 }, (_, i) => thisYear + i).map((y) => (
             <button key={y} type="button" className="hz-chip" style={{ minWidth: 72 }} aria-pressed={year === y} onClick={() => setYear(y)}>{y}</button>
@@ -636,8 +645,8 @@ export function GoalYearDialog({ initial = null, required = false, onSave, onClo
         </div>
         {error && <div className="hz-error" role="alert" style={{ marginTop: 12 }}>{error}</div>}
         <div className="hz-wiz-nav">
-          {!required ? <button className="hz-btn hz-btn-outline" onClick={onClose}>Cancel</button> : <span />}
-          <button className="hz-btn hz-btn-primary" disabled={!year || busy} onClick={save}>{busy ? "Saving…" : "Save my goal"}</button>
+          {!required ? <button className="hz-btn hz-btn-outline" onClick={onClose}>{t("Cancel")}</button> : <span />}
+          <button className="hz-btn hz-btn-primary" disabled={!year || busy} onClick={save}>{busy ? t("Saving…") : t("Save my goal")}</button>
         </div>
       </div>
     </div>
@@ -647,6 +656,7 @@ export function GoalYearDialog({ initial = null, required = false, onSave, onClo
 // ---------- history ----------
 // Done tasks, newest first, grouped by the day they were set for.
 function StudentHistory({ done, today, onOpen }) {
+  const { t, q, date } = usePortalLang();
   const [shown, setShown] = useState(15);
   const byDay = [...done].sort((a, b) => (a.taskDate < b.taskDate ? 1 : a.taskDate > b.taskDate ? -1 : 0));
   const days = [];
@@ -655,25 +665,25 @@ function StudentHistory({ done, today, onOpen }) {
     days[days.length - 1].list.push(t);
   }
   return (
-    <section className="hz-card" aria-label="History">
-      <h2 className="hz-h2"><History size={22} aria-hidden="true" />History <span className="hz-muted" style={{ fontWeight: 400 }}>· {done.length} done</span></h2>
-      {done.length === 0 ? <p className="hz-muted" style={{ margin: 0 }}>Your finished tasks will show here.</p> : (
+    <section className="hz-card" aria-label={t("History")}>
+      <h2 className="hz-h2"><History size={22} aria-hidden="true" />{t("History")} <span className="hz-muted" style={{ fontWeight: 400 }}>· {t("{n} done", { n: done.length })}</span></h2>
+      {done.length === 0 ? <p className="hz-muted" style={{ margin: 0 }}>{t("Your finished tasks will show here.")}</p> : (
         <>
           {days.map((d) => (
             <div key={d.date} style={{ marginTop: 10 }}>
-              <div className="hz-sub" style={{ color: TP.navy, margin: "0 0 6px" }}>{d.date === today ? "Today" : fmtDay(d.date)}</div>
+              <div className="hz-sub" style={{ color: TP.navy, margin: "0 0 6px" }}>{d.date === today ? t("Today") : date(d.date, "wdm")}</div>
               <ul className="hz-list">
-                {d.list.map((t) => (
-                  <li key={t.id}>
+                {d.list.map((x) => (
+                  <li key={x.id}>
                     <CheckCircle2 size={18} color="#1E8A5A" aria-hidden="true" />
-                    <div><b>{ACTIVITY_INFO[t.activity].title}</b> · {describeRange([t.start, t.end])}<small>{describeAyahs(t)} · done {fmtDate(t.completedAt.slice(0, 10))}</small></div>
-                    <button className="hz-btn hz-btn-ghost" onClick={() => onOpen(t.id)}>Open</button>
+                    <div><b>{t(ACTIVITY_INFO[x.activity].title)}</b> · {q(describeRange([x.start, x.end]))}<small>{describeAyahs(x)} · {t("done {date}", { date: date(x.completedAt.slice(0, 10)) })}</small></div>
+                    <button className="hz-btn hz-btn-ghost" onClick={() => onOpen(x.id)}>{t("Open")}</button>
                   </li>
                 ))}
               </ul>
             </div>
           ))}
-          {done.length > shown && <button className="hz-btn hz-btn-ghost" onClick={() => setShown((n) => n + 15)}>Show older</button>}
+          {done.length > shown && <button className="hz-btn hz-btn-ghost" onClick={() => setShown((n) => n + 15)}>{t("Show older")}</button>}
         </>
       )}
     </section>
@@ -701,28 +711,29 @@ export function lastLesson({ tasks, mistakes }) {
 // the hadith there). Kept apart from the Hifz Tracker, which is for the
 // day's tasks.
 export function HifzProgress({ repo, children }) {
+  const { t, q } = usePortalLang();
   const { state, error, refresh } = useHifz(repo);
   const [editingGoal, setEditingGoal] = useState(false);
   if (error && !state) return <div className="hz"><div className="hz-error" role="alert">{error}</div></div>;
-  if (!state) return <div className="hz"><div className="hz-card hz-muted">Loading your Hifz…</div></div>;
+  if (!state) return <div className="hz"><div className="hz-card hz-muted">{t("Loading your Hifz…")}</div></div>;
   const { stats } = state;
   const counts = completedCounts(state.memorized);
   return (
     <div className="hz">
       {editingGoal && <GoalYearDialog initial={stats.goalYear} onClose={() => setEditingGoal(false)} onSave={async (y) => { await repo.saveGoal(y); await refresh(); }} />}
-      <section className="hz-card" aria-label="Overall memorization">
-        <h2 className="hz-h2"><BookOpenText size={22} aria-hidden="true" />Overall Memorization</h2>
+      <section className="hz-card" aria-label={t("Overall memorization")}>
+        <h2 className="hz-h2"><BookOpenText size={22} aria-hidden="true" />{t("Overall Memorization")}</h2>
         <div className="hz-row" style={{ margin: "4px 0 10px" }}>
-          <span className="hz-muted">{describeAmount(stats.memorizedUnits)} of 604 pages · {stats.ayahs} of 6236 ayahs</span>
+          <span className="hz-muted">{t("{amount} of 604 pages · {n} of 6236 ayahs", { amount: q(describeAmount(stats.memorizedUnits)), n: stats.ayahs })}</span>
           <span className="hz-big">{stats.percent}%</span>
         </div>
-        <div className="hz-bar" role="progressbar" aria-label="Quran memorized" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.percent}><div style={{ width: `${stats.percent}%` }} /></div>
+        <div className="hz-bar" role="progressbar" aria-label={t("Quran memorized")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.percent}><div style={{ width: `${stats.percent}%` }} /></div>
         <div className="hz-kv">
-          <div><span>Juz completed</span><strong>{counts.juz} / 30</strong></div>
-          <div><span>Surahs completed</span><strong>{counts.surahs} / 114</strong></div>
-          <div><span>Remaining</span><strong>{describeAmount(stats.remainingUnits)}</strong></div>
-          <div><span>Completion goal</span><strong>{stats.goalYear ? `End of ${stats.goalYear}` : "Not chosen yet"}{" "}
-            <button type="button" className="hz-btn hz-btn-ghost" style={{ minHeight: 28, padding: "0 4px", fontSize: 13 }} onClick={() => setEditingGoal(true)}>Change</button></strong></div>
+          <div><span>{t("Juz completed")}</span><strong dir="ltr">{counts.juz} / 30</strong></div>
+          <div><span>{t("Surahs completed")}</span><strong dir="ltr">{counts.surahs} / 114</strong></div>
+          <div><span>{t("Remaining")}</span><strong>{q(describeAmount(stats.remainingUnits))}</strong></div>
+          <div><span>{t("Completion goal")}</span><strong>{stats.goalYear ? t("End of {year}", { year: stats.goalYear }) : t("Not chosen yet")}{" "}
+            <button type="button" className="hz-btn hz-btn-ghost" style={{ minHeight: 28, padding: "0 4px", fontSize: 13 }} onClick={() => setEditingGoal(true)}>{t("Change")}</button></strong></div>
         </div>
       </section>
 
@@ -732,6 +743,7 @@ export function HifzProgress({ repo, children }) {
 }
 
 export default function HifzTracker({ repo, onSummary }) {
+  const { t: tr, q, date } = usePortalLang();
   const { state, error, setError, refresh } = useHifz(repo, onSummary);
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState(null); // task shown in the Mushaf
@@ -739,9 +751,10 @@ export default function HifzTracker({ repo, onSummary }) {
   useBackLayer(!!openId, () => { setOpenId(null); setFocusPage(null); }, "hifz-mushaf");
 
   if (error && !state) return <div className="hz"><div className="hz-error" role="alert">{error}</div></div>;
-  if (!state) return <div className="hz"><div className="hz-card hz-muted">Loading your Hifz…</div></div>;
+  if (!state) return <div className="hz"><div className="hz-card hz-muted">{tr("Loading your Hifz…")}</div></div>;
 
   const { stats, today, mistakes, tasks } = state;
+  const title = (activity) => tr(ACTIVITY_INFO[activity].title);
   const toggle = async (task, done) => {
     setBusy(true);
     try { await repo.setStudentDone(task.id, done); await refresh(); } catch (e) { setError(e.message); } finally { setBusy(false); }
@@ -760,8 +773,7 @@ export default function HifzTracker({ repo, onSummary }) {
   const mainDate = due.length ? today : future[0]?.taskDate || null;
   const main = due.length ? due : future.filter((t) => t.taskDate === mainDate);
   const comingUp = future.filter((t) => !main.includes(t));
-  const dayName = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
-  const mainTitle = !mainDate || mainDate === today ? "Today's Hifz" : `${dayName(mainDate)}'s Hifz`;
+  const mainTitle = !mainDate || mainDate === today ? tr("Today's Hifz") : tr("{day}'s Hifz", { day: date(mainDate, "w") });
 
   const { done, lessonDay, lessonTaskOf, lessonMistakes } = lastLesson(state);
   const tickMistake = async (m) => {
@@ -798,28 +810,28 @@ export default function HifzTracker({ repo, onSummary }) {
     const after = openedInMain ? nextUnfinished(opened) : null;
     const finished = !!(opened.completedAt || opened.studentDoneAt);
     return (
-      <section className={`hz-card hz-reader-card ${inline ? "hzs-inline-reader" : ""}`} aria-label={`Mushaf: ${ACTIVITY_INFO[opened.activity].title}`} id="hz-reader">
+      <section className={`hz-card hz-reader-card ${inline ? "hzs-inline-reader" : ""}`} aria-label={tr("Mushaf: {task}", { task: title(opened.activity) })} id="hz-reader">
         {!inline && (
           <div className="hz-row" style={{ marginBottom: 8 }}>
-            <h2 className="hz-h2" style={{ margin: 0 }}><BookOpen size={22} aria-hidden="true" />{ACTIVITY_INFO[opened.activity].title} <span className="hz-muted" style={{ fontWeight: 400 }}>· {describeRange([opened.start, opened.end])}</span></h2>
-            <button className="hz-btn hz-btn-ghost" onClick={() => { setOpenId(null); setFocusPage(null); }} aria-label="Close Mushaf"><X size={18} aria-hidden="true" /></button>
+            <h2 className="hz-h2" style={{ margin: 0 }}><BookOpen size={22} aria-hidden="true" />{title(opened.activity)} <span className="hz-muted" style={{ fontWeight: 400 }}>· {q(describeRange([opened.start, opened.end]))}</span></h2>
+            <button className="hz-btn hz-btn-ghost" onClick={() => { setOpenId(null); setFocusPage(null); }} aria-label={tr("Close Mushaf")}><X size={18} aria-hidden="true" /></button>
           </div>
         )}
-        {!inline && opened.notes && <div className="hz-task-notes" style={{ marginBottom: 10 }}>{opened.notes}</div>}
+        {!inline && opened.notes && <div className="hz-task-notes" style={{ marginBottom: 10 }} dir="auto">{opened.notes}</div>}
         <div className="hz-legend" style={{ marginBottom: 10 }}>
-          <span><i style={{ background: "#1A1F36" }} />Your portion (other lines are faded)</span>
-          <span><i style={{ background: "#FBD5CC", boxShadow: "0 0 0 1px #F2A595" }} />Mistake your teacher marked</span>
+          <span><i style={{ background: "#1A1F36" }} />{tr("Your portion (other lines are faded)")}</span>
+          <span><i style={{ background: "#FBD5CC", boxShadow: "0 0 0 1px #F2A595" }} />{tr("Mistake your teacher marked")}</span>
         </div>
         <TaskReader task={opened} page={focusPage} mistakes={mistakes}
           header={openedInMain && <TaskTabs tasks={main} current={opened} onPick={(t) => openTask(t.id)} done={(t) => !!(t.studentDoneAt || t.completedAt)} />}>
           {!finished ? (
             <button className="hz-btn hz-btn-primary hzs-finish" disabled={busy} onClick={() => finishFromReader(opened)}>
-              <CheckCircle2 size={18} aria-hidden="true" />I've finished {ACTIVITY_INFO[opened.activity].title}
-              {after && <span className="hzs-finish-next">Next: {ACTIVITY_INFO[after.activity].title}<ArrowRight size={16} aria-hidden="true" /></span>}
+              <CheckCircle2 size={18} aria-hidden="true" />{tr("I've finished {task}", { task: title(opened.activity) })}
+              {after && <span className="hzs-finish-next">{tr("Next: {label}", { label: title(after.activity) })}<ArrowRight size={16} aria-hidden="true" /></span>}
             </button>
           ) : after ? (
             <button className="hz-btn hz-btn-outline hzs-finish" onClick={() => openTask(after.id)}>
-              <CheckCircle2 size={18} color="#1E8A5A" aria-hidden="true" />Finished · go to {ACTIVITY_INFO[after.activity].title}<ArrowRight size={16} aria-hidden="true" />
+              <CheckCircle2 size={18} color="#1E8A5A" aria-hidden="true" />{tr("Finished · go to {task}", { task: title(after.activity) })}<ArrowRight size={16} aria-hidden="true" />
             </button>
           ) : null}
         </TaskReader>
@@ -834,16 +846,16 @@ export default function HifzTracker({ repo, onSummary }) {
 
 
       <section className="hz-card" aria-label={mainTitle} id="hz-today">
-        <h2 className="hz-h2"><CalendarDays size={22} aria-hidden="true" />{mainTitle} {mainDate && <span className="hz-muted" style={{ fontWeight: 400 }}>· {fmtDate(mainDate)}</span>}</h2>
+        <h2 className="hz-h2"><CalendarDays size={22} aria-hidden="true" />{mainTitle} {mainDate && <span className="hz-muted" style={{ fontWeight: 400 }}>· {date(mainDate)}</span>}</h2>
         {dayList.length > 0 && (
           <div className="hzs-progress">
-            <div className="hzs-progress-top"><span>{finishedCount} of {dayList.length} finished</span>{nextTask && <span>Next: {ACTIVITY_INFO[nextTask.activity].title}</span>}</div>
-            <div className="hz-bar hz-bar-sm" role="progressbar" aria-label="Tasks finished" aria-valuemin={0} aria-valuemax={dayList.length} aria-valuenow={finishedCount}><div style={{ width: `${(finishedCount / dayList.length) * 100}%` }} /></div>
+            <div className="hzs-progress-top"><span>{tr("{n} of {total} finished", { n: finishedCount, total: dayList.length })}</span>{nextTask && <span>{tr("Next: {label}", { label: title(nextTask.activity) })}</span>}</div>
+            <div className="hz-bar hz-bar-sm" role="progressbar" aria-label={tr("Tasks finished")} aria-valuemin={0} aria-valuemax={dayList.length} aria-valuenow={finishedCount}><div style={{ width: `${(finishedCount / dayList.length) * 100}%` }} /></div>
           </div>
         )}
-        {allFinished && main.length > 0 && <div className="hzs-done-note"><CheckCircle2 size={18} aria-hidden="true" />All finished. Your teacher will listen and approve.</div>}
+        {allFinished && main.length > 0 && <div className="hzs-done-note"><CheckCircle2 size={18} aria-hidden="true" />{tr("All finished. Your teacher will listen and approve.")}</div>}
         {main.length === 0
-          ? <p className="hz-muted" style={{ margin: 0 }}>{done.length ? "All done. Your next tasks show here as soon as your teacher sets them." : "Your teacher plans your Hifz. Your daily New Hifz, Short and Long Muraja'ah will show here as soon as they are set."}</p>
+          ? <p className="hz-muted" style={{ margin: 0 }}>{done.length ? tr("All done. Your next tasks show here as soon as your teacher sets them.") : tr("Your teacher plans your Hifz. Your daily New Hifz, Short and Long Muraja'ah will show here as soon as they are set.")}</p>
           : <div className="hzs-tasks">{main.map((t, i) => card(t, i + 1))}</div>}
         {/* One Mushaf under the day's tasks: its tabs switch task in place (it stays in full screen). */}
         {openedInMain && <div style={{ marginTop: 10 }}>{readerFor(true)}</div>}
@@ -852,17 +864,17 @@ export default function HifzTracker({ repo, onSummary }) {
       {!openedInMain && readerFor(false)}
 
       {lessonDay && (
-        <section className="hz-card" aria-label="Mistakes from your last lesson" id="hz-mistakes">
-          <h2 className="hz-h2"><Highlighter size={22} aria-hidden="true" />Mistakes from your last lesson <span className="hz-muted" style={{ fontWeight: 400 }}>· {fmtDay(lessonDay)}</span></h2>
-          {lessonMistakes.length === 0 ? <p className="hz-muted" style={{ margin: 0 }}>No mistakes left from your last lesson. MashaAllah!</p> : (
+        <section className="hz-card" aria-label={tr("Mistakes from your last lesson")} id="hz-mistakes">
+          <h2 className="hz-h2"><Highlighter size={22} aria-hidden="true" />{tr("Mistakes from your last lesson")} <span className="hz-muted" style={{ fontWeight: 400 }}>· {date(lessonDay, "wdm")}</span></h2>
+          {lessonMistakes.length === 0 ? <p className="hz-muted" style={{ margin: 0 }}>{tr("No mistakes left from your last lesson. MashaAllah!")}</p> : (
             <ul className="hz-list">
               {lessonMistakes.map((m) => {
                 const t = lessonTaskOf(m);
                 return (
                   <li key={m.id}>
                     <span className="hz-ar hz-mark" lang="ar" style={mistakeColors(m.category)}>{m.wordText || "—"}</span>
-                    <div>{ACTIVITY_INFO[t.activity].title} · Page {m.page} · Ayah {m.verseKey}<MistakeTag category={m.category} />{m.note && <small>{m.note}</small>}</div>
-                    <button className="hz-tick" disabled={busy} onClick={() => tickMistake(m)} aria-label={`Tick off ${m.wordText || "this mistake"} as fixed`} title="Fixed it"><CheckCircle2 size={22} aria-hidden="true" /></button>
+                    <div>{title(t.activity)} · {tr("Page {n}", { n: m.page })} · {tr("Ayah")} {m.verseKey}<MistakeTag category={m.category} />{m.note && <small dir="auto">{m.note}</small>}</div>
+                    <button className="hz-tick" disabled={busy} onClick={() => tickMistake(m)} aria-label={m.wordText ? tr("Tick off {word} as fixed", { word: m.wordText }) : tr("Tick off this mistake as fixed")} title={tr("Fixed it")}><CheckCircle2 size={22} aria-hidden="true" /></button>
                   </li>
                 );
               })}
@@ -872,14 +884,14 @@ export default function HifzTracker({ repo, onSummary }) {
       )}
 
       {comingUp.length > 0 && (
-        <section className="hz-card" aria-label="Coming up">
-          <h2 className="hz-h2"><Clock size={22} aria-hidden="true" />Coming Up</h2>
+        <section className="hz-card" aria-label={tr("Coming up")}>
+          <h2 className="hz-h2"><Clock size={22} aria-hidden="true" />{tr("Coming Up")}</h2>
           <ul className="hz-list">
             {comingUp.map((t) => (
               <li key={t.id}>
-                <span className="hz-date">{fmtDay(t.taskDate)}</span>
-                <div><b>{ACTIVITY_INFO[t.activity].title}</b> · {describeRange([t.start, t.end])}<small>{describeAyahs(t)}</small></div>
-                <button className="hz-btn hz-btn-ghost" onClick={() => openTask(t.id)}>Open</button>
+                <span className="hz-date">{date(t.taskDate, "wdm")}</span>
+                <div><b>{title(t.activity)}</b> · {q(describeRange([t.start, t.end]))}<small>{describeAyahs(t)}</small></div>
+                <button className="hz-btn hz-btn-ghost" onClick={() => openTask(t.id)}>{tr("Open")}</button>
               </li>
             ))}
           </ul>
@@ -888,17 +900,17 @@ export default function HifzTracker({ repo, onSummary }) {
 
       <StudentHistory done={done} today={today} onOpen={(id) => openTask(id)} />
 
-      <section className="hz-card" aria-label="Revision tracking" id="hz-revision">
-        <h2 className="hz-h2"><RotateCw size={22} aria-hidden="true" />Revision Tracking</h2>
+      <section className="hz-card" aria-label={tr("Revision tracking")} id="hz-revision">
+        <h2 className="hz-h2"><RotateCw size={22} aria-hidden="true" />{tr("Revision Tracking")}</h2>
         <div className="hz-rev">
           <div>
-            <strong style={{ color: TP.navy }}>{ACTIVITY_INFO.short.title}</strong>
-            <span className="hz-muted">Revised in the last 7 days: {describeAmount(stats.shortWeekUnits)}</span>
+            <strong style={{ color: TP.navy }}>{title("short")}</strong>
+            <span className="hz-muted">{tr("Revised in the last 7 days: {amount}", { amount: q(describeAmount(stats.shortWeekUnits)) })}</span>
             <div className="hz-bar hz-bar-sm" aria-hidden="true"><div style={{ width: `${Math.min(100, (stats.shortWeekUnits / (7 * UNITS_PER_PAGE)) * 100)}%` }} /></div>
           </div>
           <div>
-            <strong style={{ color: TP.navy }}>{ACTIVITY_INFO.long.title}</strong>
-            <span className="hz-muted">{stats.longMonthPercent}% of what you've memorized revised in the last 30 days</span>
+            <strong style={{ color: TP.navy }}>{title("long")}</strong>
+            <span className="hz-muted">{tr("{n}% of what you've memorized revised in the last 30 days", { n: stats.longMonthPercent })}</span>
             <div className="hz-bar hz-bar-sm" aria-hidden="true"><div style={{ width: `${stats.longMonthPercent}%` }} /></div>
           </div>
         </div>

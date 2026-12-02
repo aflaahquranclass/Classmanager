@@ -25,6 +25,7 @@ import { loadThilawa } from "./thilawa/service.js";
 import { createSupabaseThilawaRepo, createThilawaMemoryStore, createMemoryThilawaRepo, createSupabaseClassRepo, createClassMemoryStore, createMemoryClassRepo } from "./thilawa/repos.js";
 import { StudentClassReading, TeacherClassPanel, useClassThilawa } from "./thilawa/ClassThilawa.jsx";
 import { hasProgram, classProgram } from "./thilawa/programs.jsx";
+import { PortalLangProvider, PortalDir, PortalLangSwitch, usePortalLang } from "./portalLang.jsx";
 
 // The teacher screens are only shown in the demo, so they load when it opens.
 const TeacherHifzStudent = lazy(() => import("./hifz/HifzTeacher.jsx").then((m) => ({ default: m.TeacherHifzStudent })));
@@ -189,13 +190,15 @@ export const studentLoginEmail = (id) => {
   return v.includes("@") ? v : `${v.toLowerCase()}@${STUDENT_LOGIN_DOMAIN}`;
 };
 
-const STUDENT_INTRO = {
-  portal: "Student Portal",
-  tagline: "Follow your Quran journey with your teacher, every day.",
-  features: ["Hifz and Thilawa tasks in the Madinah Mushaf", "Your progress, streaks and teacher's notes", "Attendance, fees and exam results"],
-};
+const studentIntro = (t) => ({
+  portal: t("Student Portal"),
+  tagline: t("Follow your Quran journey with your teacher, every day."),
+  features: [t("Hifz and Thilawa tasks in the Madinah Mushaf"), t("Your progress, streaks and teacher's notes"), t("Attendance, fees and exam results")],
+  top: <div className="sp-auth-lang"><PortalLangSwitch /></div>,
+});
 
 function StudentLogin({ error, onSignIn }) {
+  const { t } = usePortalLang();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -207,34 +210,34 @@ function StudentLogin({ error, onSignIn }) {
     setBusy(false);
   };
   return (
-    <AuthShell {...STUDENT_INTRO} title="Welcome back" subtitle="Sign in with your Student ID and password.">
-      <form onSubmit={submit} aria-label="Student sign in">
+    <AuthShell {...studentIntro(t)} title={t("Welcome back")} subtitle={t("Sign in with your Student ID and password.")}>
+      <form onSubmit={submit} aria-label={t("Student sign in")}>
         <div className="login-field">
-          <label htmlFor="sp-login-id">Student ID</label>
+          <label htmlFor="sp-login-id">{t("Student ID")}</label>
           <div className="login-input-wrap">
             <ContactRound size={17} className="login-input-icon" aria-hidden="true" />
             <input id="sp-login-id" className="login-input" type="text" autoComplete="username" autoCapitalize="characters" spellCheck={false} autoFocus
-              placeholder="e.g. AQC0001" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              placeholder={t("e.g. AQC0001")} value={email} onChange={(e) => setEmail(e.target.value)} required />
           </div>
         </div>
         <div className="login-field">
-          <label htmlFor="sp-login-password">Password</label>
+          <label htmlFor="sp-login-password">{t("Password")}</label>
           <div className="login-input-wrap">
             <Lock size={17} className="login-input-icon" aria-hidden="true" />
             <input id="sp-login-password" className="login-input" type={show ? "text" : "password"} autoComplete="current-password"
-              placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            <button type="button" className="login-input-toggle" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"}>
+              placeholder={t("Enter your password")} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <button type="button" className="login-input-toggle" onClick={() => setShow((v) => !v)} aria-label={show ? t("Hide password") : t("Show password")}>
               {show ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
           </div>
         </div>
         {error && <div className="login-error" role="alert">{error}</div>}
-        <button className="login-submit" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button className="login-submit" type="submit" disabled={busy}>{busy ? t("Signing in…") : t("Sign in")}</button>
       </form>
-      <p className="auth-help">Forgot your password? Contact the class admin for a new one-time password.</p>
+      <p className="auth-help">{t("Forgot your password? Contact the class admin for a new one-time password.")}</p>
       {/* Not yet opened as the installed app: point to the install page. */}
       {!(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone) && (
-        <p className="auth-help" style={{ marginTop: 10 }}><a href={["localhost", "127.0.0.1"].includes(window.location.hostname) ? "/install?portal=student" : "/install"} style={{ color: "#176FD1", fontWeight: 600 }}>Install the app on your phone</a></p>
+        <p className="auth-help" style={{ marginTop: 10 }}><a href={["localhost", "127.0.0.1"].includes(window.location.hostname) ? "/install?portal=student" : "/install"} style={{ color: "#176FD1", fontWeight: 600 }}>{t("Install the app on your phone")}</a></p>
       )}
     </AuthShell>
   );
@@ -243,44 +246,46 @@ function StudentLogin({ error, onSignIn }) {
 // First sign-in with the one-time password from the admin: the student picks
 // their own password, and the must_change_password flag is cleared with it.
 function SetPassword({ studentName, onDone, onCancel }) {
+  const { t } = usePortalLang();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
-    if (password.length < 8) { setError("Use at least 8 characters."); return; }
-    if (password !== confirm) { setError("The two passwords don't match."); return; }
+    if (password.length < 8) { setError(t("Use at least 8 characters.")); return; }
+    if (password !== confirm) { setError(t("The two passwords don't match.")); return; }
     setBusy(true);
     setError("");
     const { error: err } = await supabase.auth.updateUser({ password, data: { must_change_password: false } });
     setBusy(false);
-    if (err) { setError(/different from the old/i.test(err.message) ? "Choose a password different from the one-time password." : err.message); return; }
+    if (err) { setError(/different from the old/i.test(err.message) ? t("Choose a password different from the one-time password.") : err.message); return; }
     onDone();
   };
   return (
-    <AuthShell {...STUDENT_INTRO} title="Set your password"
-      subtitle={`Assalaamu alaikum${studentName ? ` ${studentName}` : ""}! Choose your own password. You'll use it with your Student ID from now on.`}>
-      <form onSubmit={submit} aria-label="Set your password">
+    <AuthShell {...studentIntro(t)} title={t("Set your password")}
+      subtitle={studentName ? t("Assalaamu alaikum {name}! Choose your own password. You'll use it with your Student ID from now on.", { name: studentName })
+        : t("Assalaamu alaikum! Choose your own password. You'll use it with your Student ID from now on.")}>
+      <form onSubmit={submit} aria-label={t("Set your password")}>
         <div className="login-field">
-          <label htmlFor="sp-new-password">New password</label>
+          <label htmlFor="sp-new-password">{t("New password")}</label>
           <div className="login-input-wrap">
             <Lock size={17} className="login-input-icon" aria-hidden="true" />
-            <input id="sp-new-password" className="login-input" type="password" autoComplete="new-password" autoFocus placeholder="At least 8 characters"
+            <input id="sp-new-password" className="login-input" type="password" autoComplete="new-password" autoFocus placeholder={t("At least 8 characters")}
               value={password} onChange={(e) => setPassword(e.target.value)} required />
           </div>
         </div>
         <div className="login-field">
-          <label htmlFor="sp-confirm-password">Confirm new password</label>
+          <label htmlFor="sp-confirm-password">{t("Confirm new password")}</label>
           <div className="login-input-wrap">
             <Lock size={17} className="login-input-icon" aria-hidden="true" />
-            <input id="sp-confirm-password" className="login-input" type="password" autoComplete="new-password" placeholder="Type it again"
+            <input id="sp-confirm-password" className="login-input" type="password" autoComplete="new-password" placeholder={t("Type it again")}
               value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
           </div>
         </div>
         {error && <div className="login-error" role="alert">{error}</div>}
-        <button className="login-submit" type="submit" disabled={busy}>{busy ? "Saving…" : "Save password"}</button>
-        <button className="login-secondary" type="button" onClick={onCancel}>Sign out</button>
+        <button className="login-submit" type="submit" disabled={busy}>{busy ? t("Saving…") : t("Save password")}</button>
+        <button className="login-secondary" type="button" onClick={onCancel}>{t("Sign out")}</button>
       </form>
     </AuthShell>
   );
@@ -324,6 +329,7 @@ const NAV = [
 
 // This week, Saturday to Friday, for the header: each day done (a streak
 // day), missed, today or still to come.
+// In Dhivehi each day is shown by the first letter of its name (with its fili).
 const WEEK_DAYS = [["S", "Saturday"], ["S", "Sunday"], ["M", "Monday"], ["T", "Tuesday"], ["W", "Wednesday"], ["T", "Thursday"], ["F", "Friday"]];
 const WEEK_STATE = { done: "done", today: "today", future: "still to come", missed: "missed" };
 function thisWeek(today, calendar) {
@@ -345,6 +351,11 @@ const readDash = () => { try { return localStorage.getItem(DASH_KEY); } catch { 
 const writeDash = (v) => { try { localStorage.setItem(DASH_KEY, v); } catch { /* private mode */ } };
 
 export default function StudentPortal() {
+  return <PortalLangProvider><PortalDir><StudentPortalScreens /></PortalDir></PortalLangProvider>;
+}
+
+function StudentPortalScreens() {
+  const { t, dv } = usePortalLang();
   const [auth, setAuth] = useState(DEMO ? { status: "ready", student: { id: "demo", name: "Demo Student", student_code: "Demo mode", class_id: "demo-class", class_name: "Demo class", fee: 375, joined_month: "2026-08", programs: ["hifz", "thilawa"] } } : { status: "loading" });
   const [loginError, setLoginError] = useState("");
   useEffect(() => { if (auth.status !== "loading") hideSplash(); }, [auth.status]);
@@ -369,7 +380,7 @@ export default function StudentPortal() {
         // This browser only: a teacher or admin opening the student address
         // must not be signed out on their other devices.
         await supabase.auth.signOut({ scope: "local" });
-        setLoginError("This login isn't linked to a student yet. Ask the admin to link it.");
+        setLoginError("not-linked");
         setAuth({ status: "login" });
         return;
       }
@@ -398,7 +409,7 @@ export default function StudentPortal() {
     setLoginError("");
     const { data, error } = await supabase.auth.signInWithPassword({ email: studentLoginEmail(email), password });
     // Only a wrong ID/password says so; no internet or a server hiccup shouldn't make a student think their password is wrong.
-    if (error) { setLoginError(/invalid login credentials/i.test(error.message) ? "Incorrect Student ID or password." : "Couldn't sign in. Check your internet and try again."); return; }
+    if (error) { setLoginError(/invalid login credentials/i.test(error.message) ? "wrong" : "offline"); return; }
     await routeUser(data.user);
   };
 
@@ -445,7 +456,7 @@ export default function StudentPortal() {
   const demoClassTeacherRepo = useMemo(() => (DEMO && student ? createMemoryClassRepo(classDemoStore, student.class_id, { teacherId: "demo-teacher" }) : null), [student]);
   const demoMakeStudentRepo = useCallback((id) => createMemoryThilawaRepo(thilawaDemoStore, id, { teacherId: "demo-teacher" }), []);
   const demoHifzTeacherRepo = useMemo(() => (DEMO && student ? createMemoryHifzRepo(hifzDemoStore, student.id, { teacherId: "demo-teacher" }) : null), [student]);
-  const nav = NAV.filter((n) => !n.program || hasProgram(student, n.program));
+  const nav = NAV.filter((n) => !n.program || hasProgram(student, n.program)).map((n) => ({ ...n, label: t(n.label) }));
   if (DEMO) {
     nav.push({ key: "demo-teacher-hifz", label: "Teacher: Hifz (demo)", Icon: Presentation });
     nav.push({ key: "demo-teacher", label: "Teacher: Thilawa (demo)", Icon: Presentation });
@@ -480,25 +491,25 @@ export default function StudentPortal() {
   const hifzLate = summary ? summary.overdue.filter(notDone).length : 0;
   const hifzMistakes = summary ? lastLesson(summary).lessonMistakes.length : 0;
   const hifzStep = !summary ? null
-    : hifzDue.length ? { Icon: Play, kicker: hifzLate ? "Still to finish" : "Today's Hifz", title: `${hifzDue.length} task${hifzDue.length === 1 ? "" : "s"} waiting for you`, go: "Start", onClick: () => goHifz("hz-today") }
-    : hifzMistakes ? { Icon: PenLine, kicker: "Practise", title: `${hifzMistakes} mistake${hifzMistakes === 1 ? "" : "s"} to fix from your last lesson`, go: "Open", onClick: () => goHifz("hz-mistakes") }
-    : todayHifz.length ? { Icon: CheckCircle2, kicker: "Today's Hifz", title: "All done. MashaAllah!", go: "View", onClick: () => goHifz("hz-today") }
-    : { Icon: RotateCw, kicker: "Hifz", title: "No tasks today. Keep revising what you know", go: "Open", onClick: () => goHifz("hz-revision") };
+    : hifzDue.length ? { Icon: Play, kicker: hifzLate ? t("Still to finish") : t("Today's Hifz"), title: t(hifzDue.length === 1 ? "{n} task waiting for you" : "{n} tasks waiting for you", { n: hifzDue.length }), go: t("Start"), onClick: () => goHifz("hz-today") }
+    : hifzMistakes ? { Icon: PenLine, kicker: t("Practise"), title: t(hifzMistakes === 1 ? "{n} mistake to fix from your last lesson" : "{n} mistakes to fix from your last lesson", { n: hifzMistakes }), go: t("Open"), onClick: () => goHifz("hz-mistakes") }
+    : todayHifz.length ? { Icon: CheckCircle2, kicker: t("Today's Hifz"), title: t("All done. MashaAllah!"), go: t("View"), onClick: () => goHifz("hz-today") }
+    : { Icon: RotateCw, kicker: t("Hifz"), title: t("No tasks today. Keep revising what you know"), go: t("Open"), onClick: () => goHifz("hz-revision") };
   const hifzTiles = [
-    { key: "today", label: "Today's Hifz", Icon: ListChecks, dot: hifzDue.length, onClick: () => goHifz("hz-today") },
-    { key: "mistakes", label: "Mistakes", Icon: PenLine, dot: hifzMistakes, onClick: () => goHifz("hz-mistakes") },
-    { key: "revision", label: "Revision", Icon: RotateCw, onClick: () => goHifz("hz-revision") },
-    { key: "check-reading", label: "Check my Reading", Icon: Mic, onClick: () => setView("check-reading") },
-    { key: "exams", label: "Exams", Icon: FileText, onClick: () => setView("exams") },
-    { key: "finance", label: "Fees", Icon: Wallet, onClick: () => setView("finance") },
+    { key: "today", label: t("Today's Hifz"), Icon: ListChecks, dot: hifzDue.length, onClick: () => goHifz("hz-today") },
+    { key: "mistakes", label: t("Mistakes"), Icon: PenLine, dot: hifzMistakes, onClick: () => goHifz("hz-mistakes") },
+    { key: "revision", label: t("Revision"), Icon: RotateCw, onClick: () => goHifz("hz-revision") },
+    { key: "check-reading", label: t("Check my Reading"), Icon: Mic, onClick: () => setView("check-reading") },
+    { key: "exams", label: t("Exams"), Icon: FileText, onClick: () => setView("exams") },
+    { key: "finance", label: t("Fees"), Icon: Wallet, onClick: () => setView("finance") },
   ];
   // Phone bottom bar (in place of the top bar): Home, each program's main page
   // and Fees; Alerts and More are added by the bar. Attendance is under More.
   const studentTabs = [
-    { key: "dashboard", label: "Home", Icon: LayoutDashboard },
-    ...(doesHifz ? [{ key: "hifz", label: "Hifz", Icon: BookOpenText, dot: hifzDue.length }] : []),
-    ...(doesThilawa ? [{ key: "thilawa-class", label: "Class", Icon: BookOpen }, { key: "thilawa-assigned", label: "Reading", Icon: ListChecks, dot: thilawa?.openAssignments || 0 }] : []),
-    ...(doesHifz && doesThilawa ? [] : [{ key: "finance", label: "Fees", Icon: Wallet }]),
+    { key: "dashboard", label: t("Home"), Icon: LayoutDashboard },
+    ...(doesHifz ? [{ key: "hifz", label: t("Hifz"), Icon: BookOpenText, dot: hifzDue.length }] : []),
+    ...(doesThilawa ? [{ key: "thilawa-class", label: t("Class"), Icon: BookOpen }, { key: "thilawa-assigned", label: t("Reading"), Icon: ListChecks, dot: thilawa?.openAssignments || 0 }] : []),
+    ...(doesHifz && doesThilawa ? [] : [{ key: "finance", label: t("Fees"), Icon: Wallet }]),
   ].map((t) => ({ ...t, active: view === t.key, onClick: () => setView(t.key) }));
   const th = thilawa;
   // The streak of the program on screen: a Thilawa page shows the Thilawa streak, a Hifz page the Hifz one.
@@ -508,7 +519,12 @@ export default function StudentPortal() {
   const quotes = useMotivation(ready && !DEMO);
 
   // Signing in uses the shared full-screen sign-in layout.
-  if (auth.status === "login") return <StudentLogin error={loginError} onSignIn={signIn} />;
+  const LOGIN_ERRORS = {
+    "not-linked": t("This login isn't linked to a student yet. Ask the admin to link it."),
+    wrong: t("Incorrect Student ID or password."),
+    offline: t("Couldn't sign in. Check your internet and try again."),
+  };
+  if (auth.status === "login") return <StudentLogin error={LOGIN_ERRORS[loginError] || loginError} onSignIn={signIn} />;
   if (auth.status === "set-password") {
     return <SetPassword studentName={auth.student?.name} onDone={() => setAuth((a) => ({ ...a, status: "ready" }))} onCancel={() => supabase.auth.signOut()} />;
   }
@@ -593,6 +609,7 @@ export default function StudentPortal() {
         .sp-switch button[aria-selected="true"] { background: ${TP.gradStart}; color: #FFFFFF; box-shadow: none; }
         .sp-switch button:focus-visible { outline: 2px solid ${TP.blue}; outline-offset: 2px; }
         .sp-goal-line { margin: 12px 0 0; font-size: 15px; color: #1452A8; }
+        .sp-lang-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; padding: 0 6px; color: rgba(255,255,255,0.85); font-size: 13px; font-weight: 600; }
         /* Dashboard buttons scroll to these parts of the Hifz Tracker; keep them clear of the phone's top bar. */
         #hz-today, #hz-mistakes, #hz-revision { scroll-margin-top: 16px; }
         /* ---------- animations ---------- */
@@ -659,7 +676,7 @@ export default function StudentPortal() {
         <img src={PATTERN_MAIN_URL} className="sp-page-pattern sp-page-pattern-top" alt="" aria-hidden="true" />
         <img src={PATTERN_MAIN_URL} className="sp-page-pattern sp-page-pattern-bottom" alt="" aria-hidden="true" />
       </>}
-      {auth.status === "loading" && <main className="sp-wrap"><div className="hz-card hz-muted">Loading…</div></main>}
+      {auth.status === "loading" && <main className="sp-wrap"><div className="hz-card hz-muted">{t("Loading…")}</div></main>}
       {/* Hifz students choose their target year the first time they open the portal. */}
       {ready && doesHifz && summary && !summary.hasGoal && (
         <GoalYearDialog required onSave={async (y) => { await repo.saveGoal(y); await refreshHifz(); }} />
@@ -669,10 +686,10 @@ export default function StudentPortal() {
         <style>{TP_SHARED_STYLES}</style>
         {navOpen && <div className="tp-backdrop" onClick={() => setNavOpen(false)} />}
         <div className={`tp-sidebar-wrap ${navOpen ? "tp-sidebar-wrap-open" : ""}`}>
-          <nav className="tp-sidebar" aria-label="Student portal navigation">
+          <nav className="tp-sidebar" aria-label={t("Student portal navigation")}>
             <img src={PATTERN_ON_BLUE_URL} className="tp-sidebar-pattern" alt="" aria-hidden="true" />
             <div className="tp-sidebar-logo"><img src={TP_LOGO_FULL_WHITE_URL} alt="Aflaah Quran Class" /></div>
-            <div className="tp-sidebar-role">Student Portal</div>
+            <div className="tp-sidebar-role">{t("Student Portal")}</div>
             <div className="tp-avatar-row">
               <span className="tp-avatar" aria-hidden="true"><StudentAvatarIcon size={30} /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -696,10 +713,11 @@ export default function StudentPortal() {
               ))}
             </div>
             <div className="tp-sidebar-spacer" />
+            <div className="sp-lang-row"><span>{t("Language")}</span><PortalLangSwitch onDark /></div>
             {!DEMO && (
               <button type="button" className="tp-logout" onClick={() => supabase.auth.signOut()}>
                 <LogOut size={16} aria-hidden="true" />
-                Log out
+                {t("Log out")}
               </button>
             )}
           </nav>
@@ -707,24 +725,24 @@ export default function StudentPortal() {
 
       <div className="tp-content sp-content">
       <main key={view} className="sp-wrap">
-        <section className="sp-card sp-grad sp-header" aria-label="Student profile">
+        <section className="sp-card sp-grad sp-header" aria-label={t("Student profile")}>
           <div className="sp-header-top">
             <div className="sp-ident">
               <div className="sp-name">{student.name}</div>
               <div className="sp-id">{student.student_code}</div>
             </div>
-            <div className="sp-streak-box" title="Streak">
+            <div className="sp-streak-box" title={t("Streak")}>
               <Flame className="sp-flame" strokeWidth={2} aria-hidden="true" />
-              <span className="sp-sr">Streak:</span>
+              <span className="sp-sr">{t("Streak")}:</span>
               <strong>{streakNow}</strong>
-              <span className="sp-sr">{streakNow === 1 ? "day" : "days"}</span>
+              <span className="sp-sr">{streakNow === 1 ? t("day") : t("days")}</span>
             </div>
           </div>
-          <ol className="sp-week" aria-label="This week">
+          <ol className="sp-week" aria-label={t("This week")}>
             {week.map((d) => (
-              <li key={d.date} className={`sp-day sp-day-${d.state}`} title={`${d.name}: ${WEEK_STATE[d.state]}`}>
-                <span aria-hidden="true">{d.letter}</span>
-                <span className="sp-sr">{d.name}: {WEEK_STATE[d.state]}</span>
+              <li key={d.date} className={`sp-day sp-day-${d.state}`} title={`${t(d.name)}: ${t(WEEK_STATE[d.state])}`}>
+                <span aria-hidden="true">{dv ? t(d.name).slice(0, 2) : d.letter}</span>
+                <span className="sp-sr">{t(d.name)}: {t(WEEK_STATE[d.state])}</span>
               </li>
             ))}
           </ol>
@@ -733,15 +751,15 @@ export default function StudentPortal() {
         {view === "hifz" && doesHifz && <HifzTracker repo={repo} />}
         {view === "hifz-progress" && doesHifz && (
           <HifzProgress repo={repo}>
-            <section className="sp-card sp-motivation" aria-label="My motivation">
+            <section className="sp-card sp-motivation" aria-label={t("My motivation")}>
               <span className="sp-accent" aria-hidden="true" />
               <p {...motivationTextProps(quotes.hifz)}>{quotes.hifz.body}</p>
             </section>
-            <section className="sp-card sp-hadith" aria-label="Hadith">
+            <section className="sp-card sp-hadith" aria-label={t("Hadith")}>
               <span className="sp-accent" aria-hidden="true" />
-              <h3>Hadith</h3>
-              <p>{HADITH.text}</p>
-              <p className="sp-hadith-src">{HADITH.source}</p>
+              <h3>{t("Hadith")}</h3>
+              <p>{t(HADITH.text)}</p>
+              <p className="sp-hadith-src">{t(HADITH.source)}</p>
             </section>
           </HifzProgress>
         )}
@@ -763,11 +781,11 @@ export default function StudentPortal() {
         {view === "attendance" && <StudentAttendance records={records} />}
         {view === "finance" && <StudentFinance student={student} records={records} demo={DEMO} />}
         {view === "check-reading" && !CHECK_READING_LIVE && (
-          <section className="sp-card" aria-label="Check my Reading" style={{ padding: "40px 24px", textAlign: "center" }}>
+          <section className="sp-card" aria-label={t("Check my Reading")} style={{ padding: "40px 24px", textAlign: "center" }}>
             <span aria-hidden="true" style={{ display: "inline-grid", placeItems: "center", width: 64, height: 64, borderRadius: 20, background: "#eaf1fb", color: "#2a5ea8", marginBottom: 14 }}><Mic size={30} /></span>
-            <h2 style={{ margin: "0 0 6px", fontSize: 22, color: "#1d3f7a" }}>Check my Reading</h2>
-            <p style={{ margin: "0 0 14px", fontSize: 17, fontWeight: 700, color: "#2a5ea8" }}>Developing… Launching soon</p>
-            <p style={{ margin: 0, color: "#5b6b82" }}>InshaAllah, you will soon be able to recite here and get your reading checked.</p>
+            <h2 style={{ margin: "0 0 6px", fontSize: 22, color: "#1d3f7a" }}>{t("Check my Reading")}</h2>
+            <p style={{ margin: "0 0 14px", fontSize: 17, fontWeight: 700, color: "#2a5ea8" }}>{t("Developing… Launching soon")}</p>
+            <p style={{ margin: 0, color: "#5b6b82" }}>{t("InshaAllah, you will soon be able to recite here and get your reading checked.")}</p>
           </section>
         )}
         {view === "check-reading" && CHECK_READING_LIVE && (
@@ -780,23 +798,23 @@ export default function StudentPortal() {
         )}
         {view === "exams" && (DEMO
           ? <section className="sp-card hz-muted" style={{ padding: 18 }}>Exams aren't shown in demo mode.</section>
-          : <StudentExams emptyText="No exams scheduled for you yet." />)}
+          : <StudentExams emptyText={t("No exams scheduled for you yet.")} />)}
 
         {view === "dashboard" && doesHifz && doesThilawa && (
-          <div className="sp-switch" role="tablist" aria-label="Dashboard">
+          <div className="sp-switch" role="tablist" aria-label={t("Dashboard")}>
             {[["hifz", "Hifz", BookOpenText], ["thilawa", "Thilawa", BookOpenCheck]].map(([key, label, Icon]) => (
-              <button key={key} type="button" role="tab" aria-selected={dash === key} onClick={() => pickDash(key)}><Icon size={18} aria-hidden="true" />{label}</button>
+              <button key={key} type="button" role="tab" aria-selected={dash === key} onClick={() => pickDash(key)}><Icon size={18} aria-hidden="true" />{t(label)}</button>
             ))}
           </div>
         )}
 
         {view === "dashboard" && dash === "thilawa" && (
           <ThilawaHome data={th} classReading={classState ? classState.reading : undefined} recitations={classState?.recitations} onGo={setView}>
-            <section className="sp-card sp-hadith" aria-label="Hadith">
+            <section className="sp-card sp-hadith" aria-label={t("Hadith")}>
               <span className="sp-accent" aria-hidden="true" />
-              <h3>Hadith</h3>
-              <p>{THILAWA_HADITH.text}</p>
-              <p className="sp-hadith-src">{THILAWA_HADITH.source}</p>
+              <h3>{t("Hadith")}</h3>
+              <p>{t(THILAWA_HADITH.text)}</p>
+              <p className="sp-hadith-src">{t(THILAWA_HADITH.source)}</p>
             </section>
           </ThilawaHome>
         )}
@@ -804,14 +822,14 @@ export default function StudentPortal() {
         {view === "dashboard" && dash === "hifz" && (
         <div className="sh">
         <style>{HOME_CSS}</style>
-        <NextStepButton step={hifzStep} loading="Loading your Hifz…" />
+        <NextStepButton step={hifzStep} loading={t("Loading your Hifz…")} />
         <QuickTiles tiles={hifzTiles} />
 
-        <h2 className="sh-label">My progress</h2>
-        <button type="button" className="sp-card sp-tracker" aria-label={`Hifz progress: ${percent}% memorised. Open Hifz progress`} onClick={() => setView("hifz-progress")}>
+        <h2 className="sh-label">{t("My progress")}</h2>
+        <button type="button" className="sp-card sp-tracker" aria-label={t("Hifz progress: {n}% memorised. Open Hifz progress", { n: percent })} onClick={() => setView("hifz-progress")}>
           <div className="sp-tracker-head">
             <span className="sp-tracker-icon" aria-hidden="true"><BookOpenText size={22} strokeWidth={1.9} /></span>
-            <h2>Hifz progress</h2>
+            <h2>{t("Hifz progress")}</h2>
             <span className="sp-pct"><CountUp value={percent} />%</span>
           </div>
           <div className="sp-bar-wrap">
@@ -824,8 +842,8 @@ export default function StudentPortal() {
             </span>
           </div>
           <div className="sp-tracker-foot">
-            <span><CountUp value={ayahsMemorized} /> / {TOTAL_AYAHS} ayaat</span>
-            <span><CountUp value={percent} />% completed</span>
+            <span><span dir="ltr"><CountUp value={ayahsMemorized} /> / {TOTAL_AYAHS}</span> {t("ayaat")}</span>
+            <span><CountUp value={percent} />% {t("completed")}</span>
           </div>
         </button>
         </div>

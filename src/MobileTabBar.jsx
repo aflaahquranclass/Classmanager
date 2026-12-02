@@ -1,5 +1,6 @@
 import { Menu } from "lucide-react";
 import { NotificationBell } from "./notifications/NotificationBell.jsx";
+import { usePortalLang } from "./portalLang.jsx";
 
 // Phone bottom bar for the teacher and student portals (in place of the blue
 // top bar): a few main pages, Alerts (the notification inbox) and More (the
@@ -33,19 +34,20 @@ export const MOBILE_TAB_CSS = `
 `;
 
 export default function MobileTabBar({ tabs, onMore, moreActive = false, showAlerts = true }) {
+  const { t } = usePortalLang();
   return (
-    <nav className="mtb no-print" aria-label="Main">
+    <nav className="mtb no-print" aria-label={t("Main")}>
       <style>{MOBILE_TAB_CSS}</style>
       {tabs.map(({ key, label, Icon, active, dot = 0, onClick }) => (
         <button key={key} type="button" className={`mtb-tab ${active ? "mtb-on" : ""}`} aria-current={active ? "page" : undefined} onClick={onClick}>
-          <span className="mtb-ic"><Icon size={22} strokeWidth={active ? 2.2 : 1.9} aria-hidden="true" />{dot > 0 && <span className="mtb-dot" aria-label={`${dot} waiting`}>{dot > 9 ? "9+" : dot}</span>}</span>
+          <span className="mtb-ic"><Icon size={22} strokeWidth={active ? 2.2 : 1.9} aria-hidden="true" />{dot > 0 && <span className="mtb-dot" aria-label={t("{n} waiting", { n: dot })}>{dot > 9 ? "9+" : dot}</span>}</span>
           {label}
         </button>
       ))}
       {showAlerts && <NotificationBell tab />}
-      <button type="button" className={`mtb-tab ${moreActive ? "mtb-on" : ""}`} onClick={onMore} aria-label="More: open the full menu">
+      <button type="button" className={`mtb-tab ${moreActive ? "mtb-on" : ""}`} onClick={onMore} aria-label={t("More: open the full menu")}>
         <span className="mtb-ic"><Menu size={22} strokeWidth={moreActive ? 2.2 : 1.9} aria-hidden="true" /></span>
-        More
+        {t("More")}
       </button>
     </nav>
   );

@@ -26,6 +26,7 @@ import { buildLines } from "./mushafLines.js";
 import { MISTAKE_CATEGORIES, wordHasLetter, letterParts } from "./engine.js";
 import { useGlobalCss } from "../globalCss.js";
 import { lockScroll } from "../scrollLock.js";
+import { usePortalLang } from "../portalLang.jsx";
 
 export { buildLines };
 
@@ -193,6 +194,7 @@ export function MushafPager({ page, onNext = null, onPrev = null, children }) {
 // Exit (e.g. Listen & mark: save everything and close); Exit full screen is
 // then under More.
 export function MushafPresent({ children, page = null, tools = null, onNext = null, onPrev = null, quick = null, edge = null, who = null, startFull = true, finish = null }) {
+  const { t } = usePortalLang();
   const [full, setFull] = useState(startFull);
   const [menu, setMenu] = useState(false);
   const native = useRef(false); // the browser's own full screen is on because of us
@@ -289,7 +291,7 @@ export function MushafPresent({ children, page = null, tools = null, onNext = nu
         <div className="mf-bar">
           {quick}
           {tools}
-          <button type="button" className="hz-btn hz-btn-outline mf-open" onClick={enter} aria-label="Full screen"><Maximize2 size={16} aria-hidden="true" /><span className="mf-open-text">Full screen</span></button>
+          <button type="button" className="hz-btn hz-btn-outline mf-open" onClick={enter} aria-label={t("Full screen")}><Maximize2 size={16} aria-hidden="true" /><span className="mf-open-text">{t("Full screen")}</span></button>
         </div>
         <div className="mf-content">{children}</div>
         {edgeLayer}
@@ -299,12 +301,12 @@ export function MushafPresent({ children, page = null, tools = null, onNext = nu
   const surahs = (pageSurahs || (page ? surahsOnPages(page, page).map((x) => x.number) : [])).map((n) => SURAHS[n - 1]);
   const juz = page ? JUZ_START_PAGES.filter((p) => p <= page).length : 0;
   return [createPortal(
-    <div ref={layerRef} className={`mf mf-full ${menu ? "mf-menu" : ""}`} role="dialog" aria-modal="true" aria-label="Mushaf, full screen">
+    <div ref={layerRef} className={`mf mf-full ${menu ? "mf-menu" : ""}`} role="dialog" aria-modal="true" aria-label={t("Mushaf, full screen")}>
       <style>{presentCss}</style>
       <div className="mf-top">
         {(page || who) && (
           <div className="mf-head">
-            <span>{page ? `Juz' ${juz}` : ""}</span>
+            <span>{page ? t("Juz {n}", { n: juz }) : ""}</span>
             <span className="mf-who">{who}</span>
             <span className="mf-head-surahs">
               {surahs.map((s, i) => (
@@ -314,26 +316,26 @@ export function MushafPresent({ children, page = null, tools = null, onNext = nu
             </span>
           </div>
         )}
-        <div className="mf-tools" role="toolbar" aria-label="Mushaf controls">
+        <div className="mf-tools" role="toolbar" aria-label={t("Mushaf controls")}>
           {finish
-            ? <button type="button" className="mf-tool mf-finish" disabled={finish.busy} onClick={finish.onClick}><CheckCircle2 size={18} aria-hidden="true" /><span>{finish.label || "Finish"}</span></button>
-            : <button type="button" className="mf-tool" onClick={exit} aria-label="Exit full screen"><Minimize2 size={18} aria-hidden="true" /><span>Exit</span></button>}
+            ? <button type="button" className="mf-tool mf-finish" disabled={finish.busy} onClick={finish.onClick}><CheckCircle2 size={18} aria-hidden="true" /><span>{finish.label || t("Finish")}</span></button>
+            : <button type="button" className="mf-tool" onClick={exit} aria-label={t("Exit full screen")}><Minimize2 size={18} aria-hidden="true" /><span>{t("Exit")}</span></button>}
           {tools}
           {quick}
-          <button type="button" className={`mf-tool ${menu ? "mf-tool-on" : ""}`} onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label={menu ? "Hide the page controls" : "Show the page controls"}>
-            {menu ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}<span>{menu ? "Less" : "More"}</span>
+          <button type="button" className={`mf-tool ${menu ? "mf-tool-on" : ""}`} onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label={menu ? t("Hide the page controls") : t("Show the page controls")}>
+            {menu ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}<span>{menu ? t("Less") : t("More")}</span>
           </button>
         </div>
         {finish && menu && (
           <div className="mf-more">
-            <button type="button" className="mf-tool" onClick={exit} aria-label="Exit full screen"><Minimize2 size={18} aria-hidden="true" /><span>Exit</span></button>
+            <button type="button" className="mf-tool" onClick={exit} aria-label={t("Exit full screen")}><Minimize2 size={18} aria-hidden="true" /><span>{t("Exit")}</span></button>
           </div>
         )}
       </div>
       <div className="mf-content">{children}</div>
       {/* Like a printed Mushaf: the next page is to the left. */}
-      {onNext && <button type="button" className="mf-side mf-side-next" onClick={onNext} aria-label="Next page"><ChevronLeft size={30} aria-hidden="true" /></button>}
-      {onPrev && <button type="button" className="mf-side mf-side-prev" onClick={onPrev} aria-label="Previous page"><ChevronRight size={30} aria-hidden="true" /></button>}
+      {onNext && <button type="button" className="mf-side mf-side-next" onClick={onNext} aria-label={t("Next page")}><ChevronLeft size={30} aria-hidden="true" /></button>}
+      {onPrev && <button type="button" className="mf-side mf-side-prev" onClick={onPrev} aria-label={t("Previous page")}><ChevronRight size={30} aria-hidden="true" /></button>}
     </div>,
     document.body,
     "mf-full",

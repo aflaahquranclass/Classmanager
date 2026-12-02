@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { maldivesMonth } from "./dates.js";
 import { CalendarCheck, Wallet, CheckCircle2, XCircle, Repeat2, Ban, ChevronLeft, ChevronRight, RotateCw, Clock, AlertTriangle, Landmark, Copy, Check, Upload, FileText, X, Hourglass } from "lucide-react";
-import { TP, monthLabel, shiftMonth, fmtMoney } from "./shared.jsx";
+import { TP, shiftMonth, fmtMoney } from "./shared.jsx";
 import { supabase } from "./supabaseClient.js";
 import { BANK, SLIP_STATUS, SLIP_ACCEPT, SLIP_MAX_BYTES, slipUrl, submitSlip, isPdf } from "./payments/slips.js";
+import { usePortalLang } from "./portalLang.jsx";
 
 // Student portal: the signed-in student's own attendance and fee payments
 // (row-level security only returns their rows). Read-only — teachers record
@@ -16,7 +17,6 @@ const REFRESH_MS = 5 * 60_000;
 
 const pad = (n) => String(n).padStart(2, "0");
 const currentMonthKey = maldivesMonth;
-const fmtDate = (key) => new Date(`${key}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 const fmtTime = (d) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 export const ATT_STATUS = {
@@ -119,13 +119,14 @@ export function useStudentRecords(student, demo) {
 }
 
 function UpdatedLine({ records }) {
+  const { t } = usePortalLang();
   const [busy, setBusy] = useState(false);
   const click = async () => { setBusy(true); await records.refresh(); setBusy(false); };
   return (
     <div className="sr-updated">
-      <span><Clock size={14} aria-hidden="true" /> {records.updatedAt ? `Updated ${fmtTime(records.updatedAt)}` : "Loading…"}</span>
-      <button type="button" className="sr-refresh" onClick={click} disabled={busy} aria-label="Refresh">
-        <RotateCw size={15} aria-hidden="true" className={busy ? "sr-spin" : ""} /> Refresh
+      <span><Clock size={14} aria-hidden="true" /> {records.updatedAt ? t("Updated {time}", { time: fmtTime(records.updatedAt) }) : t("Loading…")}</span>
+      <button type="button" className="sr-refresh" onClick={click} disabled={busy} aria-label={t("Refresh")}>
+        <RotateCw size={15} aria-hidden="true" className={busy ? "sr-spin" : ""} /> {t("Refresh")}
       </button>
     </div>
   );
@@ -142,17 +143,21 @@ function Tile({ label, value, sub, tone }) {
 }
 
 function StatusBadge({ status }) {
+  const { t } = usePortalLang();
   const s = ATT_STATUS[status];
   if (!s) return null;
-  return <span className="sr-badge" style={{ color: s.color, background: s.bg }}><s.Icon size={14} aria-hidden="true" />{s.label}</span>;
+  return <span className="sr-badge" style={{ color: s.color, background: s.bg }}><s.Icon size={14} aria-hidden="true" />{t(s.label)}</span>;
 }
 
 function LoadError({ records }) {
+  const { t } = usePortalLang();
   if (!records.error) return null;
-  return <div className="sr-error" role="alert"><AlertTriangle size={16} aria-hidden="true" /> Couldn’t load your records: {records.error}</div>;
+  return <div className="sr-error" role="alert"><AlertTriangle size={16} aria-hidden="true" /> {t("Couldn’t load your records: {error}", { error: records.error })}</div>;
 }
 
 export function StudentAttendance({ records }) {
+  const { t, date, month: monthLabel } = usePortalLang();
+  const fmtDate = (d) => date(d, "wdm");
   const [month, setMonth] = useState(currentMonthKey);
   const all = attendanceStats(records.attendance);
   const rows = records.attendance.filter((r) => r.record_date.startsWith(month));
@@ -160,30 +165,30 @@ export function StudentAttendance({ records }) {
   const thisMonth = month === currentMonthKey();
 
   return (
-    <section className="sr-page" aria-label="Attendance">
+    <section className="sr-page" aria-label={t("Attendance")}>
       <div className="sr-head">
-        <h2><CalendarCheck size={26} aria-hidden="true" /> Attendance</h2>
+        <h2><CalendarCheck size={26} aria-hidden="true" /> {t("Attendance")}</h2>
         <UpdatedLine records={records} />
       </div>
       <LoadError records={records} />
       <div className="sr-tiles">
-        <Tile label="Overall attendance" value={all.rate === null ? "—" : `${all.rate}%`} sub={`${all.present + all.absent} classes marked`} tone="grad" />
-        <Tile label="Present" value={all.present} tone="green" />
-        <Tile label="Absent" value={all.absent} tone="red" />
-        <Tile label="Rescheduled / cancelled" value={all.rescheduled + all.cancelled} tone="blue" />
+        <Tile label={t("Overall attendance")} value={all.rate === null ? "—" : `${all.rate}%`} sub={t("{n} classes marked", { n: all.present + all.absent })} tone="grad" />
+        <Tile label={t("Present")} value={all.present} tone="green" />
+        <Tile label={t("Absent")} value={all.absent} tone="red" />
+        <Tile label={t("Rescheduled / cancelled")} value={all.rescheduled + all.cancelled} tone="blue" />
       </div>
 
       <div className="sp-card sr-card">
         <div className="sr-month-bar">
-          <button type="button" className="sr-icon-btn" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label="Previous month"><ChevronLeft size={18} /></button>
+          <button type="button" className="sr-icon-btn" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label={t("Previous month")}><ChevronLeft size={18} /></button>
           <div className="sr-month-title">
             <strong>{monthLabel(month)}</strong>
-            <span>{monthStats.rate === null ? "No classes marked" : `${monthStats.rate}% · ${monthStats.present} present, ${monthStats.absent} absent`}</span>
+            <span>{monthStats.rate === null ? t("No classes marked") : t("{rate}% · {present} present, {absent} absent", { rate: monthStats.rate, present: monthStats.present, absent: monthStats.absent })}</span>
           </div>
-          <button type="button" className="sr-icon-btn" onClick={() => setMonth((m) => shiftMonth(m, 1))} disabled={thisMonth} aria-label="Next month"><ChevronRight size={18} /></button>
+          <button type="button" className="sr-icon-btn" onClick={() => setMonth((m) => shiftMonth(m, 1))} disabled={thisMonth} aria-label={t("Next month")}><ChevronRight size={18} /></button>
         </div>
-        {records.loading ? <p className="sr-empty">Loading…</p> : rows.length === 0 ? (
-          <p className="sr-empty">No attendance recorded for {monthLabel(month)}.</p>
+        {records.loading ? <p className="sr-empty">{t("Loading…")}</p> : rows.length === 0 ? (
+          <p className="sr-empty">{t("No attendance recorded for {month}.", { month: monthLabel(month) })}</p>
         ) : (
           <ul className="sr-list">
             {rows.map((r) => (
@@ -191,7 +196,7 @@ export function StudentAttendance({ records }) {
                 <span className="sr-date">{fmtDate(r.record_date)}</span>
                 <StatusBadge status={r.status} />
                 {(r.note || r.rescheduled_to) && (
-                  <span className="sr-note">{r.rescheduled_to ? `Moved to ${fmtDate(r.rescheduled_to)}` : ""}{r.rescheduled_to && r.note ? " · " : ""}{r.note || ""}</span>
+                  <span className="sr-note" dir="auto">{r.rescheduled_to ? t("Moved to {date}", { date: fmtDate(r.rescheduled_to) }) : ""}{r.rescheduled_to && r.note ? " · " : ""}{r.note || ""}</span>
                 )}
               </li>
             ))}
@@ -203,26 +208,29 @@ export function StudentAttendance({ records }) {
 }
 
 function CopyButton({ text }) {
+  const { t } = usePortalLang();
   const [done, setDone] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* clipboard blocked */ }
   };
   return (
-    <button type="button" className="sr-copy" onClick={copy} aria-label={`Copy ${text}`}>
-      {done ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{done ? "Copied" : "Copy"}
+    <button type="button" className="sr-copy" onClick={copy} aria-label={t("Copy {text}", { text })}>
+      {done ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}{done ? t("Copied") : t("Copy")}
     </button>
   );
 }
 
 function SlipBadge({ status }) {
+  const { t } = usePortalLang();
   const s = SLIP_STATUS[status];
-  return <span className="sr-badge" style={{ color: s.color, background: s.bg }}>{status === "pending" && <Hourglass size={13} aria-hidden="true" />}{s.label}</span>;
+  return <span className="sr-badge" style={{ color: s.color, background: s.bg }}>{status === "pending" && <Hourglass size={13} aria-hidden="true" />}{t(s.label)}</span>;
 }
 
 // Pay now, as three steps: pick the month → transfer to the class's BML
 // account → upload the slip. Months on offer:
 // unpaid ones without a slip already waiting, plus next month for paying ahead.
 function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted }) {
+  const { t, month: monthLabel } = usePortalLang();
   const waiting = new Set(slips.filter((x) => x.status === "pending").map((x) => x.month));
   const next = shiftMonth(currentMonthKey(), 1);
   const options = [...f.months.filter((m) => !m.paid && !waiting.has(m.month)).map((m) => m.month).reverse(), ...(waiting.has(next) || f.months.some((m) => m.month === next) ? [] : [next])];
@@ -242,16 +250,16 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
     const picked = e.target.files?.[0];
     setError("");
     if (!picked) return;
-    if (picked.size > SLIP_MAX_BYTES) { setError("That file is over 5 MB. Please upload a smaller photo or PDF."); e.target.value = ""; return; }
+    if (picked.size > SLIP_MAX_BYTES) { setError(t("That file is over 5 MB. Please upload a smaller photo or PDF.")); e.target.value = ""; return; }
     setFile(picked);
     setPreview(picked.type.startsWith("image/") ? URL.createObjectURL(picked) : "");
   };
   const submit = async (e) => {
     e.preventDefault();
     const value = Number(amount);
-    if (!month) { setError("Choose the month you are paying for."); return; }
-    if (!(value > 0)) { setError("Enter the amount you transferred."); return; }
-    if (!file) { setError("Upload a photo or PDF of the transfer slip."); return; }
+    if (!month) { setError(t("Choose the month you are paying for.")); return; }
+    if (!(value > 0)) { setError(t("Enter the amount you transferred.")); return; }
+    if (!file) { setError(t("Upload a photo or PDF of the transfer slip.")); return; }
     setBusy(true);
     setError("");
     try {
@@ -265,34 +273,34 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
   };
 
   return (
-    <form className="sp-card sr-card sr-pay" onSubmit={submit} aria-label="Pay your fee">
+    <form className="sp-card sr-card sr-pay" onSubmit={submit} aria-label={t("Pay your fee")}>
       <div className="sr-pay-head">
         <div>
-          <h3 className="sr-card-title">Pay your fee</h3>
-          <p className="sr-pay-sub">Bank transfer · 3 quick steps</p>
+          <h3 className="sr-card-title">{t("Pay your fee")}</h3>
+          <p className="sr-pay-sub">{t("Bank transfer · 3 quick steps")}</p>
         </div>
-        <button type="button" className="sr-icon-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        <button type="button" className="sr-icon-btn" onClick={onClose} aria-label={t("Close")}><X size={18} /></button>
       </div>
 
-      {options.length === 0 ? <p className="sr-empty">Nothing to pay right now — every month is paid or has a slip waiting for check.</p> : (
+      {options.length === 0 ? <p className="sr-empty">{t("Nothing to pay right now — every month is paid or has a slip waiting for check.")}</p> : (
         <ol className="sr-steps">
           <li className="sr-step">
             <span className="sr-step-num" aria-hidden="true">1</span>
             <div className="sr-step-body">
-              <h4>Choose the month</h4>
-              <div className="sr-chips" role="group" aria-label="Month">
+              <h4>{t("Choose the month")}</h4>
+              <div className="sr-chips" role="group" aria-label={t("Month")}>
                 {options.map((m) => (
                   <button key={m} type="button" className="sr-chip" aria-pressed={month === m} onClick={() => pickMonth(m)}>{monthLabel(m)}</button>
                 ))}
               </div>
-              <div className="sr-due"><span>Amount to pay</span><strong>{fmtMoney(dueFor(month))}</strong></div>
+              <div className="sr-due"><span>{t("Amount to pay")}</span><strong>{fmtMoney(dueFor(month))}</strong></div>
             </div>
           </li>
 
           <li className="sr-step">
             <span className="sr-step-num" aria-hidden="true">2</span>
             <div className="sr-step-body">
-              <h4>Transfer to our BML account</h4>
+              <h4>{t("Transfer to our BML account")}</h4>
               <div className="sr-bank">
                 <div className="sr-bank-top">
                   <span className="sr-bank-logo"><Landmark size={20} aria-hidden="true" /></span>
@@ -303,7 +311,7 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
                 </div>
                 <div className="sr-bank-acc">
                   <div>
-                    <span>Account number</span>
+                    <span>{t("Account number")}</span>
                     <strong>{BANK.accountNumber}</strong>
                   </div>
                   <CopyButton text={BANK.accountNumber} />
@@ -315,19 +323,19 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
           <li className="sr-step">
             <span className="sr-step-num" aria-hidden="true">3</span>
             <div className="sr-step-body">
-              <h4>Upload your transfer slip</h4>
-              <label className="sr-field">Amount transferred (MVR)
+              <h4>{t("Upload your transfer slip")}</h4>
+              <label className="sr-field">{t("Amount transferred (MVR)")}
                 <input type="number" inputMode="decimal" min="1" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} required />
               </label>
               <label className={`sr-drop ${file ? "sr-drop-has" : ""}`}>
                 <input type="file" accept={SLIP_ACCEPT} onChange={pickFile} />
-                {preview ? <img src={preview} alt="Selected slip" /> : file ? <FileText size={28} aria-hidden="true" /> : <Upload size={28} aria-hidden="true" />}
-                <span>{file ? file.name : "Choose slip photo or PDF"}</span>
-                <small>{file ? "Tap to change" : "Screenshot from the BML app is fine · up to 5 MB"}</small>
+                {preview ? <img src={preview} alt={t("Selected slip")} /> : file ? <FileText size={28} aria-hidden="true" /> : <Upload size={28} aria-hidden="true" />}
+                <span>{file ? file.name : t("Choose slip photo or PDF")}</span>
+                <small>{file ? t("Tap to change") : t("Screenshot from the BML app is fine · up to 5 MB")}</small>
               </label>
               {error && <div className="sr-error" role="alert"><AlertTriangle size={16} aria-hidden="true" /> {error}</div>}
-              <button type="submit" className="sr-pay-btn sr-submit" disabled={busy}>{busy ? "Sending…" : "Submit for verification"}</button>
-              <p className="sr-pay-note">The admin checks your slip and marks {month ? monthLabel(month) : "the month"} as paid. You’ll get a notification.</p>
+              <button type="submit" className="sr-pay-btn sr-submit" disabled={busy}>{busy ? t("Sending…") : t("Submit for verification")}</button>
+              <p className="sr-pay-note">{month ? t("The admin checks your slip and marks {month} as paid. You’ll get a notification.", { month: monthLabel(month) }) : t("The admin checks your slip and marks the month as paid. You’ll get a notification.")}</p>
             </div>
           </li>
         </ol>
@@ -337,6 +345,7 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
 }
 
 function ViewSlip({ path, demo }) {
+  const { t } = usePortalLang();
   const [busy, setBusy] = useState(false);
   if (demo) return null;
   const open = async () => {
@@ -346,10 +355,12 @@ function ViewSlip({ path, demo }) {
     try { const url = await slipUrl(path); if (win) win.location.href = url; else window.location.href = url; } catch { win?.close(); }
     setBusy(false);
   };
-  return <button type="button" className="sr-link" onClick={open} disabled={busy}>{isPdf(path) ? "View PDF" : "View slip"}</button>;
+  return <button type="button" className="sr-link" onClick={open} disabled={busy}>{isPdf(path) ? t("View PDF") : t("View slip")}</button>;
 }
 
 export function StudentFinance({ student, records, demo = false }) {
+  const { t, date, month: monthLabel } = usePortalLang();
+  const fmtDate = (d) => date(d, "wdm");
   const f = financeStats(student, records.payments);
   const [payMonth, setPayMonth] = useState(null);
   const [sent, setSent] = useState("");
@@ -358,34 +369,34 @@ export function StudentFinance({ student, records, demo = false }) {
   const openPay = (month = "") => { setSent(""); setPayMonth(month); };
   const submitted = async (month) => {
     setPayMonth(null);
-    setSent(`Slip for ${monthLabel(month)} sent. The admin will verify it soon.`);
+    setSent(t("Slip for {month} sent. The admin will verify it soon.", { month: monthLabel(month) }));
     await records.refresh();
   };
 
   return (
-    <section className="sr-page" aria-label="Finance">
+    <section className="sr-page" aria-label={t("Finance")}>
       <div className="sr-head">
-        <h2><Wallet size={26} aria-hidden="true" /> Finance</h2>
+        <h2><Wallet size={26} aria-hidden="true" /> {t("Finance")}</h2>
         <div className="sr-head-actions">
           <UpdatedLine records={records} />
-          <button type="button" className="sr-pay-btn" onClick={() => openPay()}><Landmark size={17} aria-hidden="true" /> Pay now</button>
+          <button type="button" className="sr-pay-btn" onClick={() => openPay()}><Landmark size={17} aria-hidden="true" /> {t("Pay now")}</button>
         </div>
       </div>
       <LoadError records={records} />
       {sent && <div className="sr-ok" role="status"><CheckCircle2 size={16} aria-hidden="true" /> {sent}</div>}
       {payMonth !== null && <PayNow student={student} f={f} slips={slips} initialMonth={payMonth} demo={demo} onClose={() => setPayMonth(null)} onSubmitted={submitted} />}
       <div className="sr-tiles">
-        <Tile label="Monthly fee" value={fmtMoney(f.fee)} tone="grad" />
-        <Tile label={`${monthLabel(currentMonthKey())}`} value={f.thisMonth?.paid ? "Paid" : latestSlip[f.thisMonth?.month]?.status === "pending" ? "Checking" : "Not paid"} sub={f.thisMonth?.paid && f.thisMonth.paidDate ? `on ${fmtDate(f.thisMonth.paidDate)}` : "this month"} tone={f.thisMonth?.paid ? "green" : latestSlip[f.thisMonth?.month]?.status === "pending" ? "amber" : "red"} />
-        <Tile label="Total paid" value={fmtMoney(f.totalPaid)} tone="blue" />
-        <Tile label="Outstanding" value={fmtMoney(f.outstanding)} sub={f.unpaidCount ? `${f.unpaidCount} month${f.unpaidCount > 1 ? "s" : ""} unpaid` : "All paid up"} tone={f.outstanding ? "red" : "green"} />
+        <Tile label={t("Monthly fee")} value={fmtMoney(f.fee)} tone="grad" />
+        <Tile label={`${monthLabel(currentMonthKey())}`} value={f.thisMonth?.paid ? t("Paid") : latestSlip[f.thisMonth?.month]?.status === "pending" ? t("Checking") : t("Not paid")} sub={f.thisMonth?.paid && f.thisMonth.paidDate ? t("on {date}", { date: fmtDate(f.thisMonth.paidDate) }) : t("this month")} tone={f.thisMonth?.paid ? "green" : latestSlip[f.thisMonth?.month]?.status === "pending" ? "amber" : "red"} />
+        <Tile label={t("Total paid")} value={fmtMoney(f.totalPaid)} tone="blue" />
+        <Tile label={t("Outstanding")} value={fmtMoney(f.outstanding)} sub={f.unpaidCount ? t(f.unpaidCount > 1 ? "{n} months unpaid" : "{n} month unpaid", { n: f.unpaidCount }) : t("All paid up")} tone={f.outstanding ? "red" : "green"} />
       </div>
 
       <div className="sp-card sr-card">
-        <h3 className="sr-card-title">Payment history</h3>
-        {records.loading ? <p className="sr-empty">Loading…</p> : (
+        <h3 className="sr-card-title">{t("Payment history")}</h3>
+        {records.loading ? <p className="sr-empty">{t("Loading…")}</p> : (
           <table className="sr-table">
-            <thead><tr><th>Month</th><th>Status</th><th>Amount</th><th>Paid on</th></tr></thead>
+            <thead><tr><th>{t("Month")}</th><th>{t("Status")}</th><th>{t("Amount")}</th><th>{t("Paid on")}</th></tr></thead>
             <tbody>
               {f.months.map((m) => {
                 const slip = latestSlip[m.month];
@@ -393,13 +404,13 @@ export function StudentFinance({ student, records, demo = false }) {
                   <tr key={m.month}>
                     <td>{monthLabel(m.month)}</td>
                     <td>{m.paid
-                      ? <span className="sr-badge" style={{ color: ATT_STATUS.present.color, background: ATT_STATUS.present.bg }}><CheckCircle2 size={14} aria-hidden="true" />Paid</span>
+                      ? <span className="sr-badge" style={{ color: ATT_STATUS.present.color, background: ATT_STATUS.present.bg }}><CheckCircle2 size={14} aria-hidden="true" />{t("Paid")}</span>
                       : slip?.status === "pending" ? <SlipBadge status="pending" />
                       : <span className="sr-unpaid">
-                          <span className="sr-badge" style={{ color: ATT_STATUS.absent.color, background: ATT_STATUS.absent.bg }}><XCircle size={14} aria-hidden="true" />Unpaid</span>
-                          <button type="button" className="sr-link" onClick={() => openPay(m.month)}>Pay</button>
+                          <span className="sr-badge" style={{ color: ATT_STATUS.absent.color, background: ATT_STATUS.absent.bg }}><XCircle size={14} aria-hidden="true" />{t("Unpaid")}</span>
+                          <button type="button" className="sr-link" onClick={() => openPay(m.month)}>{t("Pay")}</button>
                         </span>}</td>
-                    <td>{m.paid || m.amount ? fmtMoney(m.amount) : <span className="sr-muted">{fmtMoney(m.due)} due</span>}</td>
+                    <td>{m.paid || m.amount ? fmtMoney(m.amount) : <span className="sr-muted">{fmtMoney(m.due)} {t("due")}</span>}</td>
                     <td>{m.paidDate ? fmtDate(m.paidDate) : <span className="sr-muted">—</span>}</td>
                   </tr>
                 );
@@ -411,14 +422,14 @@ export function StudentFinance({ student, records, demo = false }) {
 
       {slips.length > 0 && (
         <div className="sp-card sr-card">
-          <h3 className="sr-card-title">My uploaded slips</h3>
+          <h3 className="sr-card-title">{t("My uploaded slips")}</h3>
           <ul className="sr-list">
             {slips.map((x) => (
               <li key={x.id}>
                 <span className="sr-date">{monthLabel(x.month)}</span>
                 <span className="sr-slip-amt">{fmtMoney(Number(x.amount))}</span>
                 <SlipBadge status={x.status} />
-                <span className="sr-note">Sent {fmtDate(x.created_at.slice(0, 10))}{x.status === "rejected" && x.reject_reason ? ` · ${x.reject_reason}` : ""}</span>
+                <span className="sr-note" dir="auto">{t("Sent {date}", { date: fmtDate(x.created_at.slice(0, 10)) })}{x.status === "rejected" && x.reject_reason ? ` · ${x.reject_reason}` : ""}</span>
                 <ViewSlip path={x.file_path} demo={demo} />
               </li>
             ))}

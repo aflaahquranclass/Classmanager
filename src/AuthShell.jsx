@@ -43,6 +43,7 @@ const AUTH_CSS = `
   .auth-card { width: 100%; max-width: 420px; animation: auth-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .auth-card h2 { margin: 0 0 6px; font-size: 28px; font-weight: 700; color: ${BRAND.navy}; letter-spacing: -0.01em; }
   .auth-card-sub { margin: 0 0 28px; font-size: 15px; color: ${BRAND.muted}; line-height: 1.5; }
+  .auth-top { display: flex; justify-content: flex-end; margin: 0 0 18px; }
   .auth-help { margin: 22px 0 0; font-size: 13px; color: ${BRAND.muted}; text-align: center; line-height: 1.5; }
   @keyframes auth-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
@@ -93,8 +94,8 @@ const AUTH_CSS = `
 
 // portal:   the big title on the brand panel, e.g. "Teachers Portal"
 // tagline:  one line under it; features: up to three short points
-// title / subtitle: the heading of the sign-in card
-export default function AuthShell({ portal, tagline, features = [], title, subtitle, children }) {
+// title / subtitle: the heading of the sign-in card; top: above it (e.g. a language switch)
+export default function AuthShell({ portal, tagline, features = [], title, subtitle, top = null, children }) {
   return (
     <div className="auth">
       <style>{AUTH_CSS}</style>
@@ -114,6 +115,7 @@ export default function AuthShell({ portal, tagline, features = [], title, subti
       </aside>
       <main className="auth-panel">
         <div className="auth-card">
+          {top && <div className="auth-top">{top}</div>}
           <h2>{title}</h2>
           {subtitle && <p className="auth-card-sub">{subtitle}</p>}
           {children}

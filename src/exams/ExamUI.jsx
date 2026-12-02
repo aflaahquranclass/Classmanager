@@ -8,6 +8,7 @@ import { supabase } from "../supabaseClient.js";
 import { TP, SearchableSelect } from "../shared.jsx";
 import { confirmDialog } from "../ConfirmDialog.jsx";
 import { dhivehiInputCss } from "./DhivehiInput.jsx";
+import { usePortalLang } from "../portalLang.jsx";
 import { fetchVerses, BASMALA, SURAH_NAMES_AR } from "./quranText.js";
 import { generateExamQuestions, describeJuzList, describeAyah, questionRange, passageLines, MAX_QUESTIONS, EXAM_TYPES, examTypeLabel, LINES_PER_QUESTION } from "./questions.js";
 
@@ -152,11 +153,12 @@ const fromMinutes = (n) => `${String(Math.floor(n / 60) % 24).padStart(2, "0")}:
 const hhmm = (t) => (t ? t.slice(0, 5) : "");
 
 export function StatusBadge({ status, result }) {
+  const { t } = usePortalLang();
   if (status === "completed" && result) {
-    return <span className={`ex-status ex-status-${result}`}>{result === "pass" ? "Pass" : "Not Passed"}</span>;
+    return <span className={`ex-status ex-status-${result}`}>{result === "pass" ? t("Pass") : t("Not Passed")}</span>;
   }
-  if (status === "absent") return <span className="ex-status ex-status-absent">Absent</span>;
-  return <span className="ex-status ex-status-scheduled">Scheduled</span>;
+  if (status === "absent") return <span className="ex-status ex-status-absent">{t("Absent")}</span>;
+  return <span className="ex-status ex-status-scheduled">{t("Scheduled")}</span>;
 }
 
 // ---------- questions ----------
@@ -761,16 +763,17 @@ export function TeacherScheduledExams({ teacherId, onStart, onEdit, showToast })
 // With emptyText (the Exams page) it says when there are none; without it
 // (the Hifz dashboard) it shows nothing until there's an exam.
 export function StudentExams({ emptyText } = {}) {
+  const { t, q, date } = usePortalLang();
   const [rows, setRows] = useState(null);
   useEffect(() => {
     supabase.rpc("my_exam_schedule").then(({ data, error }) => setRows(!error && data ? data : []));
   }, []);
   if (!rows || !rows.length) {
     if (!emptyText) return null;
-    return <section className="sp-card" style={{ padding: 20, color: TP.secondaryText }}>{rows ? emptyText : "Loading your exams…"}</section>;
+    return <section className="sp-card" style={{ padding: 20, color: TP.secondaryText }}>{rows ? emptyText : t("Loading your exams…")}</section>;
   }
   return (
-    <section className="sp-card sp-exams" aria-label="My exams">
+    <section className="sp-card sp-exams" aria-label={t("My exams")}>
       <style>{`
         .sp-exams { padding: 20px; }
         .sp-exams h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 18px; color: ${TP.navy}; }
@@ -782,20 +785,20 @@ export function StudentExams({ emptyText } = {}) {
         .sp-exam-meta span { display: inline-flex; align-items: center; gap: 5px; }
         ${examCss()}
       `}</style>
-      <h2><BookOpen size={22} color={TP.blue} aria-hidden="true" />My Exams</h2>
+      <h2><BookOpen size={22} color={TP.blue} aria-hidden="true" />{t("My Exams")}</h2>
       {rows.map((r) => (
         <div key={r.id} className="sp-exam">
           <div className="sp-exam-main">
-            <div className="sp-exam-title">{r.title} <span className="ex-type-badge">{examTypeLabel(r.exam_type)}</span></div>
+            <div className="sp-exam-title"><span dir="auto">{r.title}</span> <span className="ex-type-badge">{t(examTypeLabel(r.exam_type))}</span></div>
             <div className="sp-exam-meta">
-              <span><CalendarDays size={14} aria-hidden="true" />{fmtDate(r.exam_date)}</span>
+              <span><CalendarDays size={14} aria-hidden="true" />{date(r.exam_date, "wdmy")}</span>
               <span><Clock size={14} aria-hidden="true" />{fmtSlot(r.start_time, r.end_time)}</span>
               {r.teacher_name && <span><User size={14} aria-hidden="true" />{r.teacher_name}</span>}
-              <span>{describeJuzList(r.juz)}</span>
+              <span>{q(describeJuzList(r.juz))}</span>
             </div>
           </div>
           {r.status === "completed" && r.final_result
-            ? <span className={`ex-status ex-status-${r.final_result}`}>{r.final_result === "pass" ? <CheckCircle2 size={13} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: "4px" }} /> : <XCircle size={13} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: "4px" }} />}{r.final_result === "pass" ? "Passed" : "Not passed"}</span>
+            ? <span className={`ex-status ex-status-${r.final_result}`}>{r.final_result === "pass" ? <CheckCircle2 size={13} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: "4px" }} /> : <XCircle size={13} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: "4px" }} />}{r.final_result === "pass" ? t("Passed") : t("Not passed")}</span>
             : <StatusBadge status={r.status} result={r.final_result} />}
         </div>
       ))}
