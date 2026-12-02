@@ -4961,7 +4961,7 @@ export default function App() {
                             <Search size={15} color={C.a} aria-hidden="true" />
                             <input
                               className="lc-input"
-                              placeholder="Search students, IDs or classes…"
+                              placeholder="Search students, IDs, classes or numbers…"
                               value={studentSearch}
                               onChange={(e) => setStudentSearch(e.target.value)}
                             />
@@ -4978,8 +4978,11 @@ export default function App() {
 
                         {(() => {
                           const q = studentSearch.trim().toLowerCase();
+                          // Numbers are compared digits-only, so "777 1234", "+960 7771234" and "7771234" all match.
+                          const qDigits = q.replace(/\D/g, "");
+                          const phoneMatches = (s) => qDigits.length >= 3 && (s.phone || "").replace(/\D/g, "").includes(qDigits);
                           const filteredStudents = q
-                            ? students.filter((s) => s.name.toLowerCase().includes(q) || (s.className || "").toLowerCase().includes(q) || (s.studentCode || "").toLowerCase().includes(q))
+                            ? students.filter((s) => s.name.toLowerCase().includes(q) || (s.className || "").toLowerCase().includes(q) || (s.studentCode || "").toLowerCase().includes(q) || phoneMatches(s))
                             : students;
                           if (students.length === 0) {
                             return (
@@ -5007,7 +5010,14 @@ export default function App() {
                                 const paid = !!(rec && rec.paid);
                                 return (
                                   <tr key={s.id}>
-                                    <td>{s.name}<div style={{ fontSize: "11px", color: TP.secondaryText, letterSpacing: "0.03em" }}>{s.studentCode}</div></td>
+                                    <td>
+                                      {s.name}<div style={{ fontSize: "11px", color: TP.secondaryText, letterSpacing: "0.03em" }}>{s.studentCode}</div>
+                                      {phoneMatches(s) && (
+                                        <div style={{ display: "inline-flex", alignItems: "center", gap: "4px", marginTop: "3px", fontSize: "12px", fontWeight: 600, color: TP.blue, background: "#E8F1FC", borderRadius: "6px", padding: "1px 6px", whiteSpace: "nowrap" }}>
+                                          <Phone size={11} aria-hidden="true" />{s.phone}
+                                        </div>
+                                      )}
+                                    </td>
                                     <td>{s.className || "—"}</td>
                                     <td>{teacherName(s.teacherId)}</td>
                                     <td>{fmtMoney(s.fee)}</td>
