@@ -7,7 +7,38 @@
 
 import { supabase } from "../supabaseClient.js";
 
+// Optional per workshop: minAge/maxAge (leave both out for no age question),
+// speaker, day, time, online, topics, and people (what to call the people
+// signing up; students by default).
 export const WORKSHOPS = {
+  // School-holiday workshop for teachers and parents: making Quran PPTs,
+  // worksheets, student books and short videos. Open to any age.
+  "quran-materials": {
+    key: "quran-materials-2026-12",
+    fee: 575, // MVR per person
+    lastDay: "2026-12-19", // sign-up closes after this day (Maldives time); the workshop starts on the 20th
+    label: "ސުކޫލު ބަންދުގެ ވޯކްޝޮޕް",
+    title: ["އާމްދަނީ ހޯދޭނެ ހުނަރެއް", "ދަސްކޮށްލަމާ!"],
+    people: { one: "ބައިވެރިޔާ", many: "ބައިވެރިން", info: "ބައިވެރިޔާގެ މަޢުލޫމާތު", each: "ކޮންމެ ބައިވެރިއަކަށް", add: "އިތުރު ބައިވެރިއެއް ހިމަނާ" },
+    topicsTitle: "ޤުރްއާން ކިޔަވައި ދިނުމަށް ބޭނުންވާ",
+    topics: [
+      { icon: "ppt", text: "ޕީޕީޓީ ހެދުން" },
+      { icon: "worksheet", text: "ވޯކްޝީޓް ޑިޒައިން" },
+      { icon: "book", text: "ދަރިވަރުންގެ ފޮތް" },
+      { icon: "video", text: "ކުރު ވީޑިއޯ ހެދުން" },
+    ],
+    date: ["20 - 24", "ޑިސެންބަރު", "2026"],
+    viber: "9715441",
+    acceptedMessage: `އައްސަލާމް ޢަލައިކުމް!
+
+ސުކޫލު ބަންދުގެ "އާމްދަނީ ހޯދޭނެ ހުނަރެއް ދަސްކޮށްލަމާ!" ވޯކްޝޮޕަށް ތިޔަ ބޭފުޅާގެ ރަޖިސްޓްރޭޝަން ފީ ވަނީ ލިބިފައެވެ.
+
+ވޯކްޝޮޕާ ގުޅޭ މަޢުލޫމާތު ހިއްސާކުރުމަށްޓަކައި، ވައިބަރ ގްރޫޕަށް މި ނަންބަރު ވަރަށް އަވަހަށް އެޑްކޮށްދޭނަމެވެ.
+
+އިތުރު މަޢުލޫމާތު ބޭނުންފުޅުނަމަ 7793962 އަށް ގުޅުއްވުން އެދެމެވެ.
+
+ޝުކުރިއްޔާ!`,
+  },
   namaadhu: {
     key: "namaadhu-2026-11",
     fee: 150, // MVR per student
@@ -25,6 +56,7 @@ export const WORKSHOPS = {
     date: ["19", "ނޮވެމްބަރު", "2026"],
     day: "ބުރާސްފަތި ދުވަހުގެ ރޭ",
     time: "8:15 - 9:45",
+    online: true,
     viber: "9715441",
     // SMS the admin sends once a sign-up is accepted (Admin → Workshops).
     acceptedMessage: `އައްސަލާމް ޢަލައިކުމް!
@@ -80,7 +112,11 @@ export async function shrinkSlip(file) {
 }
 export const SLIP_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
 
-// students: [{ name, age, address, viber }]. Uploads the slip under new/, then
+// Whether the workshop asks for each person's age.
+export const asksAge = (w) => w.minAge != null && w.maxAge != null;
+
+// students: [{ name, age, address, viber }] (no age for a workshop that
+// doesn't ask for it). Uploads the slip under new/, then
 // files the sign-up. The visitor can't read either back; only admins can.
 export async function submitWorkshopRegistration({ workshop, students, file: picked }) {
   const file = await shrinkSlip(picked);
@@ -91,7 +127,12 @@ export async function submitWorkshopRegistration({ workshop, students, file: pic
   if (up.error) throw new Error("slip");
   const { error } = await supabase.rpc("submit_workshop_registration", {
     p_workshop: workshop,
-    p_students: students.map((s) => ({ name: s.name.trim(), age: Number(s.age), address: s.address.trim(), viber: s.viber.trim() })),
+    p_students: students.map((s) => ({
+      name: s.name.trim(),
+      ...(String(s.age ?? "").trim() !== "" ? { age: Number(s.age) } : {}),
+      address: s.address.trim(),
+      viber: s.viber.trim(),
+    })),
     p_slip_path: path,
   });
   if (error) {

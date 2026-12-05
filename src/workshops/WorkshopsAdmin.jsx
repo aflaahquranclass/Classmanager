@@ -16,7 +16,7 @@ export { usePendingWorkshopCount };
 import { TP } from "../shared.jsx";
 import { confirmDialog } from "../ConfirmDialog.jsx";
 import { THAANA_FONT, loadThaanaFont } from "../exams/reportStrings.js";
-import { WORKSHOPS } from "./workshops.js";
+import { WORKSHOPS, asksAge } from "./workshops.js";
 import { createNotification } from "../notifications/smsSend.js";
 
 const MSG_AUDIENCE = "workshop_accepted";
@@ -47,8 +47,12 @@ const fmtWhen = (iso) => new Date(iso).toLocaleString(undefined, { day: "numeric
 const viberLink = (n) => `viber://chat?number=${encodeURIComponent(String(n).replace(/[^\d+]/g, "").replace(/^(\d{7})$/, "+960$1"))}`;
 
 export function AdminWorkshops({ showToast, onCountChange }) {
-  const [slug, setSlug] = useState(LIST[0].slug);
+  // Opens on the first workshop still taking sign-ups.
+  const [slug, setSlug] = useState((LIST.find((x) => !x.closed) || LIST[0]).slug);
   const w = WORKSHOPS[slug];
+  // A workshop with an age range is for students; the others for anyone.
+  const noun = asksAge(w) ? "student" : "person";
+  const nouns = (n) => (n === 1 ? noun : asksAge(w) ? "students" : "people");
   const [filter, setFilter] = useState("pending");
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState(null); // this filter
@@ -160,7 +164,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
   // The whole list as a spreadsheet (CSV, opens in Excel), one row per student.
   const downloadList = () => {
     const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const head = ["Status", "Name", "Age", "Address", "Viber", "Students in sign-up", "Total (MVR)", "Sent", "SMS"];
+    const head = ["Status", "Name", "Age", "Address", "Viber", `${asksAge(w) ? "Students" : "People"} in sign-up`, "Total (MVR)", "Sent", "SMS"];
     const lines = all.flatMap((r) => (r.students || []).map((st) => [
       STATUS[r.status].label, st.name, st.age, st.address, st.viber, r.student_count, r.total,
       new Date(r.created_at).toLocaleString("en-GB", { timeZone: "Indian/Maldives" }),
@@ -206,7 +210,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
           </select>
         )}
         <div className="wa-title" dir="rtl">{w.label}</div>
-        <div className="wa-meta"><bdi dir="rtl">{w.date.join(" ")}</bdi> · <bdi dir="ltr">{w.time}</bdi> · MVR {w.fee} per student · {w.closed ? "sign-up closed" : `sign-up until ${w.lastDay}`}</div>
+        <div className="wa-meta"><bdi dir="rtl">{w.date.join(" ")}</bdi>{w.time && <> · <bdi dir="ltr">{w.time}</bdi></>} · MVR {w.fee} per {noun} · {w.closed ? "sign-up closed" : `sign-up until ${w.lastDay}`}</div>
         <a className="wa-url" href={pageUrl(slug)} target="_blank" rel="noreferrer">{pageUrl(slug)}</a>
         <div className="wa-link-actions">
           <button type="button" className="tp-btn-gradient" onClick={copyLink}><Copy size={16} aria-hidden="true" /> Copy link</button>
@@ -214,7 +218,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
         </div>
         <dl className="wa-stats">
           <div><dt>Sign-ups</dt><dd>{summary.signUps}</dd></div>
-          <div><dt>Students</dt><dd>{summary.students}</dd></div>
+          <div><dt>{asksAge(w) ? "Students" : "People"}</dt><dd>{summary.students}</dd></div>
           <div><dt>Fees</dt><dd>MVR {summary.total.toLocaleString()}</dd></div>
           <div><dt>Waiting</dt><dd>{summary.waiting}</dd></div>
         </dl>
@@ -248,7 +252,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
           return (
             <article key={r.id} className="tp-card wa-card">
               <div className="wa-top">
-                <div className="wa-count"><Users size={16} aria-hidden="true" /> {r.student_count} student{r.student_count > 1 ? "s" : ""} · <b>MVR {Number(r.total).toLocaleString()}</b></div>
+                <div className="wa-count"><Users size={16} aria-hidden="true" /> {r.student_count} {nouns(r.student_count)} · <b>MVR {Number(r.total).toLocaleString()}</b></div>
                 <span className="wa-badge" style={{ color: st.color, background: st.bg }}>{r.status === "pending" && <Hourglass size={13} aria-hidden="true" />}{st.label}</span>
               </div>
               <ol className="wa-students">
@@ -256,7 +260,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
                   <li key={i}>
                     <div className="wa-name" dir="auto">{s.name}</div>
                     <div className="wa-facts">
-                      <span>Age {s.age}</span>
+                      {s.age != null && <span>Age {s.age}</span>}
                       <span dir="auto">{s.address}</span>
                       <a href={viberLink(s.viber)}>Viber {s.viber}</a>
                     </div>

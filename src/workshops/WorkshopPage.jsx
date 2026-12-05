@@ -1,33 +1,37 @@
 // A workshop's sign-up page (aflaahqc.com/workshop/<slug>), all in Dhivehi
-// and styled like its poster: the heading, speaker, date and fee, then the
-// form. A parent adds one or more students (full name, age, permanent
-// address, Viber number), sees the total (fee × students), pays by bank
-// transfer (the account number can be copied) and attaches the slip.
-// Workshops are listed in workshops.js.
+// and styled like its poster: the heading, speaker or topics, date and fee,
+// then the form. Someone adds one or more people (full name, age if the
+// workshop asks for it, permanent address, Viber number), sees the total
+// (fee × people), pays by bank transfer (the account number can be copied)
+// and attaches the slip. Workshops are listed in workshops.js.
 
 import { useState } from "react";
-import { CheckCircle2, Send, Upload, FileText, Landmark, Copy, Check, Plus, Trash2, Users, CalendarDays, Clock, Video, Banknote, Lock, ArrowLeft, ArrowRight } from "lucide-react";
+import { CheckCircle2, Send, Upload, FileText, Landmark, Copy, Check, Plus, Trash2, Users, CalendarDays, Clock, Video, Banknote, Lock, ArrowLeft, ArrowRight, Presentation, PenTool, BookOpen } from "lucide-react";
 import { BANK } from "../payments/slips.js";
-import { WORKSHOPS, workshopSlugOf, isWorkshopOpen, submitWorkshopRegistration, SLIP_ACCEPT, SLIP_PICK_MAX_BYTES } from "./workshops.js";
+import { WORKSHOPS, workshopSlugOf, isWorkshopOpen, asksAge, submitWorkshopRegistration, SLIP_ACCEPT, SLIP_PICK_MAX_BYTES } from "./workshops.js";
 
 const MAX_STUDENTS = 10;
 const EMPTY = { name: "", age: "", address: "", viber: "" };
+// What the people signing up are called, unless the workshop says otherwise.
+const STUDENTS = { one: "ދަރިވަރު", many: "ދަރިވަރުން", info: "ދަރިވަރުގެ މަޢުލޫމާތު", each: "ކޮންމެ ދަރިވަރަކަށް", add: "އިތުރު ދަރިވަރެއް ހިމަނާ" };
+const peopleOf = (w) => w.people || STUDENTS;
+const TOPIC_ICONS = { ppt: Presentation, worksheet: PenTool, book: BookOpen, video: Video };
 
 const ERRORS = {
   slip: "ސްލިޕް އަޕްލޯޑް ނުކުރެވުނު. ފައިލް ބައްލަވާފައި އަލުން މަސައްކަތް ކުރައްވާ.",
   closed: "މި ވޯކްޝޮޕްގެ ރަޖިސްޓްރޭޝަން ބަންދުވެއްޖެ.",
   busy: "މިހާރު ވަރަށް ގިނަ ރަޖިސްޓްރޭޝަންތަކެއް ލިބެމުންދަނީ. ކުޑަ ވަގުތަކަށްފަހު އަލުން މަސައްކަތް ކުރައްވާ.",
-  invalid: "ދަރިވަރުންގެ މަޢުލޫމާތު ބައްލަވާފައި އަލުން ފޮނުއްވާ.",
+  invalid: "ލިޔުއްވި މަޢުލޫމާތު ބައްލަވާފައި އަލުން ފޮނުއްވާ.",
   save: "ރަޖިސްޓްރޭޝަން ނުފޮނުވުނު. އަލުން މަސައްކަތް ކުރައްވާ.",
   noSlip: "ފައިސާ ޖަމާކުރި ސްލިޕް އަޕްލޯޑް ކުރައްވާ.",
   bigSlip: "ސްލިޕްގެ ފައިލް ވަރަށް ބޮޑު. ސްކްރީންޝޮޓެއް ނުވަތަ ކުޑަ ފައިލެއް އަޕްލޯޑް ކުރައްވާ.",
 };
 
-// What is wrong with one student's details, or "".
+// What is wrong with one person's details, or "".
 function studentError(s, w) {
   if (s.name.trim().length < 2) return "ފުރިހަމަ ނަން ލިޔުއްވާ.";
   const age = Number(s.age);
-  if (!/^\d{1,2}$/.test(String(s.age).trim()) || age < w.minAge || age > w.maxAge) return `ޢުމުރު ވާންޖެހޭނީ ${w.minAge} އަހަރާއި ${w.maxAge} އަހަރާ ދެމެދަށް.`;
+  if (asksAge(w) && (!/^\d{1,2}$/.test(String(s.age).trim()) || age < w.minAge || age > w.maxAge)) return `ޢުމުރު ވާންޖެހޭނީ ${w.minAge} އަހަރާއި ${w.maxAge} އަހަރާ ދެމެދަށް.`;
   if (s.address.trim().length < 2) return "ދާއިމީ އެޑްރެސް ލިޔުއްވާ.";
   if (!/^[+0-9 -]{7,20}$/.test(s.viber.trim())) return "ވައިބަރ ނަންބަރު ރަނގަޅަށް ލިޔުއްވާ.";
   return "";
@@ -76,21 +80,35 @@ function Hero({ w, compact }) {
   return (
     <header className="wk-hero">
       {head}
-      <div className="wk-age"><Users size={18} aria-hidden="true" /><span><Num>{w.minAge}</Num> އަހަރާއި <Num>{w.maxAge}</Num> އަހަރާ ދެމެދު</span></div>
+      {asksAge(w) && <div className="wk-age"><Users size={18} aria-hidden="true" /><span><Num>{w.minAge}</Num> އަހަރާއި <Num>{w.maxAge}</Num> އަހަރާ ދެމެދު</span></div>}
 
-      <div className="wk-speaker">
-        <img src={w.speaker.photo} alt={w.speaker.name} />
-        <div>
-          <div className="wk-speaker-name">{w.speaker.name.split(" ")[0]}<b>{w.speaker.name.split(" ").slice(1).join(" ")}</b></div>
-          <ul>{w.speaker.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+      {w.speaker && (
+        <div className="wk-speaker">
+          <img src={w.speaker.photo} alt={w.speaker.name} />
+          <div>
+            <div className="wk-speaker-name">{w.speaker.name.split(" ")[0]}<b>{w.speaker.name.split(" ").slice(1).join(" ")}</b></div>
+            <ul>{w.speaker.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+          </div>
         </div>
-      </div>
+      )}
+
+      {w.topics && (
+        <section className="wk-topics">
+          {w.topicsTitle && <h2>{w.topicsTitle}</h2>}
+          <ul>
+            {w.topics.map((t) => {
+              const Icon = TOPIC_ICONS[t.icon] || FileText;
+              return <li key={t.text}><Icon size={22} aria-hidden="true" /><span>{t.text}</span></li>;
+            })}
+          </ul>
+        </section>
+      )}
 
       <div className="wk-facts">
-        <div className="wk-fact"><CalendarDays size={20} aria-hidden="true" /><div><b><Num>{w.date[0]}</Num> {w.date[1]} <Num>{w.date[2]}</Num></b><span>{w.day}</span></div></div>
-        <div className="wk-fact"><Clock size={20} aria-hidden="true" /><div><b>ރޭގަނޑު <Num>{w.time}</Num></b></div></div>
-        <div className="wk-fact"><Banknote size={20} aria-hidden="true" /><div><b>ފީ: <Num>{w.fee}</Num> ރުފިޔާ</b><span>ކޮންމެ ދަރިވަރަކަށް</span></div></div>
-        <div className="wk-fact online"><Video size={20} aria-hidden="true" /><div><b>އޮންލައިންކޮށް</b></div></div>
+        <div className="wk-fact"><CalendarDays size={20} aria-hidden="true" /><div><b><Num>{w.date[0]}</Num> {w.date[1]} <Num>{w.date[2]}</Num></b>{w.day && <span>{w.day}</span>}</div></div>
+        {w.time && <div className="wk-fact"><Clock size={20} aria-hidden="true" /><div><b>ރޭގަނޑު <Num>{w.time}</Num></b></div></div>}
+        <div className="wk-fact"><Banknote size={20} aria-hidden="true" /><div><b>ފީ: <Num>{w.fee}</Num> ރުފިޔާ</b><span>{peopleOf(w).each}</span></div></div>
+        {w.online && <div className="wk-fact online"><Video size={20} aria-hidden="true" /><div><b>އޮންލައިންކޮށް</b></div></div>}
       </div>
     </header>
   );
@@ -114,6 +132,7 @@ export default function WorkshopPage() {
   }
   const open = isWorkshopOpen(w);
   const total = w.fee * students.length;
+  const P = peopleOf(w);
 
   const edit = (i, key, value) => {
     setStudents((list) => list.map((s, k) => (k === i ? { ...s, [key]: value } : s)));
@@ -172,7 +191,7 @@ export default function WorkshopPage() {
             <CheckCircle2 size={56} aria-hidden="true" />
             <h2>ޝުކުރިއްޔާ!</h2>
             <p>ސްލިޕް ވެރިފައިކުރުމަށްފަހު، ވޯކްޝޮޕްއަށް ޚާއްސަކުރެވިފައިވާ ގުރޫއްޕަށް އެޑް ކޮށްލެވިގެން ދާނެއެވެ.</p>
-            <p className="wk-small"><Num>{students.length}</Num> {students.length === 1 ? "ދަރިވަރު" : "ދަރިވަރުން"} · ޖުމްލަ <Num>{total}</Num> ރުފިޔާ</p>
+            <p className="wk-small"><Num>{students.length}</Num> {students.length === 1 ? P.one : P.many} · ޖުމްލަ <Num>{total}</Num> ރުފިޔާ</p>
           </section>
         ) : !open ? (
           <section className="wk-card wk-done">
@@ -190,21 +209,21 @@ export default function WorkshopPage() {
         ) : (
           <>
             <ol className="wk-steps" aria-label="ބައިތައް">
-              <li className={step === 1 ? "on" : "done"}><span><Num>1</Num></span>ދަރިވަރުން</li>
+              <li className={step === 1 ? "on" : "done"}><span><Num>1</Num></span>{P.many}</li>
               <li className={step === 2 ? "on" : ""}><span><Num>2</Num></span>ފީ ދެއްކުން</li>
             </ol>
 
             {step === 1 ? (
               <form className="wk-card" onSubmit={toPayment} noValidate>
-                <h2 className="wk-h2">ދަރިވަރުގެ މަޢުލޫމާތު</h2>
+                <h2 className="wk-h2">{P.info}</h2>
                 {students.map((s, i) => (
                   <fieldset key={i} id={`wk-student-${i}`} className={`wk-student ${errors[i] ? "bad" : ""}`}>
                     <legend>
                       <span className="wk-badge"><Num>{i + 1}</Num></span>
-                      ދަރިވަރު <Num>{i + 1}</Num>
+                      {P.one} <Num>{i + 1}</Num>
                     </legend>
                     {students.length > 1 && (
-                      <button type="button" className="wk-remove" onClick={() => remove(i)} aria-label={`ދަރިވަރު ${i + 1} ނަގާލާ`}>
+                      <button type="button" className="wk-remove" onClick={() => remove(i)} aria-label={`${P.one} ${i + 1} ނަގާލާ`}>
                         <Trash2 size={16} aria-hidden="true" />ނަގާލާ
                       </button>
                     )}
@@ -212,10 +231,12 @@ export default function WorkshopPage() {
                       <span>ފުރިހަމަ ނަން</span>
                       <input className="wk-input" value={s.name} onChange={(e) => edit(i, "name", e.target.value)} maxLength={80} autoComplete="off" required />
                     </label>
-                    <label className="wk-f">
-                      <span>ޢުމުރު</span>
-                      <input className="wk-input wk-short" type="number" inputMode="numeric" dir="ltr" min={w.minAge} max={w.maxAge} value={s.age} onChange={(e) => edit(i, "age", e.target.value)} required placeholder={`${w.minAge}–${w.maxAge}`} />
-                    </label>
+                    {asksAge(w) && (
+                      <label className="wk-f">
+                        <span>ޢުމުރު</span>
+                        <input className="wk-input wk-short" type="number" inputMode="numeric" dir="ltr" min={w.minAge} max={w.maxAge} value={s.age} onChange={(e) => edit(i, "age", e.target.value)} required placeholder={`${w.minAge}–${w.maxAge}`} />
+                      </label>
+                    )}
                     <label className="wk-f">
                       <span>ދާއިމީ އެޑްރެސް</span>
                       <input className="wk-input" value={s.address} onChange={(e) => edit(i, "address", e.target.value)} maxLength={120} required placeholder="ގޭގެ ނަން، ރަށް" />
@@ -229,7 +250,7 @@ export default function WorkshopPage() {
                 ))}
                 {students.length < MAX_STUDENTS && (
                   <button type="button" className="wk-add" onClick={add}>
-                    <Plus size={18} aria-hidden="true" />އިތުރު ދަރިވަރެއް ހިމަނާ
+                    <Plus size={18} aria-hidden="true" />{P.add}
                   </button>
                 )}
                 <div className="wk-nav">
@@ -241,8 +262,8 @@ export default function WorkshopPage() {
               <form className="wk-card" onSubmit={submit} noValidate>
                 <h2 className="wk-h2">ފީ ދެއްކުން</h2>
                 <div className="wk-total" aria-live="polite">
-                  <div><span>ކޮންމެ ދަރިވަރަކަށް</span><b><Num>{w.fee}</Num> ރުފިޔާ</b></div>
-                  <div><span>ދަރިވަރުން</span><b><Num>× {students.length}</Num></b></div>
+                  <div><span>{P.each}</span><b><Num>{w.fee}</Num> ރުފިޔާ</b></div>
+                  <div><span>{P.many}</span><b><Num>× {students.length}</Num></b></div>
                   <div className="sum"><span>ޖުމްލަ</span><b><Num>{total}</Num> ރުފިޔާ</b></div>
                 </div>
 
@@ -313,6 +334,11 @@ export const CSS = `
   .wk-speaker ul { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
   .wk-speaker li::before { content: "• "; color: var(--cyan); }
 
+  .wk-topics { margin-top: 18px; padding: 14px 14px 16px; border-radius: 22px; background: var(--grad); color: #fff; box-shadow: 0 16px 36px rgba(13,79,133,.25); }
+  .wk-topics h2 { margin: 0 0 10px; font: 400 17px/1.5 Aammu; }
+  .wk-topics ul { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .wk-topics li { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 14px; background: #fff; color: var(--navy); font: 400 15px/1.4 Aammu; }
+  .wk-topics li svg { flex-shrink: 0; width: 34px; height: 34px; padding: 7px; border-radius: 10px; background: var(--grad); color: #fff; }
   .wk-facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 10px; }
   .wk-fact { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 16px; background: #fff; border: 1px solid var(--line); }
   .wk-fact svg { flex-shrink: 0; width: 32px; height: 32px; padding: 7px; border-radius: 10px; background: var(--grad); color: #fff; }
