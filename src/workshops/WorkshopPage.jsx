@@ -84,10 +84,7 @@ function PosterHero({ w }) {
         {w.time && <span className="date"><Clock size={18} aria-hidden="true" /><span>ރޭގަނޑު <Num>{w.time}</Num></span></span>}
         <span className="fee">ފީ <Num>{w.fee}</Num> ރ.</span>
       </div>
-      <picture>
-        {p.mockupsMobile && <source media="(max-width: 559px)" srcSet={p.mockupsMobile} width="810" height="795" />}
-        <img className={`wk-p-mockups ${p.mockupsMobile ? "has-mobile" : ""}`} src={p.mockups} alt="" width="1080" height="600" />
-      </picture>
+      <img className="wk-p-mockups" src={p.mockups} alt="" width="1080" height="600" />
       {w.topicsTitle && <h2 className="wk-p-lead">{w.topicsTitle}</h2>}
       <ul className="wk-p-cards">
         {w.topics.map((t) => {
@@ -464,26 +461,26 @@ export const CSS = `
   .wk-p-title { margin: 6px 0 0; white-space: nowrap; font: 400 min(calc((min(100vw, 640px) - 60px) / 11.4), 48px)/1.45 Aammu; text-shadow: 0 8px 24px rgba(8,30,60,.25); }
   .wk-p-title .gold { color: #FFC35A; }
   .wk-p-title .ex { font: 800 .86em/1 Inter, sans-serif; color: #EF9F27; margin-right: 4px; }
-  .wk-p-pills { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
-  .wk-p-pills > span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px 7px; border-radius: 999px; font: 16px/1.4 Aammu; white-space: nowrap; }
+  /* Date, time and fee on one line; the size follows the screen width. */
+  .wk-p-pills { display: flex; justify-content: center; flex-wrap: nowrap; gap: .35em; margin-top: 14px; font-size: min(calc((min(100vw, 640px) - 52px) / 29.6), 16px); }
+  .wk-p-pills > span { display: inline-flex; align-items: center; gap: .3em; padding: .3em .65em .45em; border-radius: 999px; font: 1em/1.4 Aammu; white-space: nowrap; }
+  .wk-p-pills > span svg { width: 1.1em; height: 1.1em; flex-shrink: 0; }
   .wk-p-pills .date { background: #fff; color: var(--navy); box-shadow: 0 8px 20px rgba(6,26,48,.2); }
   .wk-p-pills .date svg { color: var(--blue); }
-  .wk-p-pills .date .wk-num { color: var(--blue); font-size: 17px; }
+  .wk-p-pills .date .wk-num { color: var(--blue); font-size: 1.06em; }
   .wk-p-pills .fee { background: #EF9F27; color: #fff; box-shadow: 0 8px 20px rgba(239,159,39,.35); }
-  .wk-p-pills .fee .wk-num { font-size: 18px; font-weight: 800; }
-  /* Wider than the card so the mockups read at phone size; the card clips the empty edges. */
+  .wk-p-pills .fee .wk-num { font-size: 1.12em; font-weight: 800; }
+  /* The poster's one-row mockups, as big as the card allows (the card clips the empty edges). */
   .wk-p-mockups { display: block; width: calc(100% + 48px); max-width: none; height: auto; margin: 6px -24px -6%; }
-  /* Phones get the two-row picture: the pieces sit bigger. */
-  @media (max-width: 559px) { .wk-p-mockups.has-mobile { width: calc(100% + 20px); margin: 10px -10px 2px; } }
-  .wk-p-lead { margin: 0; font: 400 clamp(18px, 5vw, 22px)/1.5 Aammu; }
-  .wk-p-cards { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .wk-p-cards li { display: flex; align-items: center; gap: 8px; padding: 8px 8px; text-align: right; border-radius: 18px; background: #fff; color: var(--navy); font: 400 15px/1.4 Aammu; box-shadow: 0 10px 22px rgba(6,26,48,.16); }
-  .wk-p-cards li svg { flex-shrink: 0; width: 38px; height: 38px; padding: 8px; border-radius: 14px; background: var(--grad); color: #fff; box-shadow: 0 6px 14px rgba(23,111,209,.3); }
-  @media (min-width: 560px) {
-    .wk-p-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .wk-p-cards li { flex-direction: column; padding: 14px 6px 12px; text-align: center; }
-    .wk-p-cards li svg { width: 44px; height: 44px; padding: 10px; }
+  @media (max-width: 559px) {
+    .wk-poster { margin: 0 -10px; padding: 16px 12px 16px; }
+    .wk-p-mockups { width: calc(100% + 34px); margin: 8px -17px -5%; }
   }
+  .wk-p-lead { margin: 0; font: 400 clamp(18px, 5vw, 22px)/1.5 Aammu; }
+  /* The four topics always in one row. */
+  .wk-p-cards { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(5px, 1.6vw, 8px); }
+  .wk-p-cards li { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: clamp(9px, 2.6vw, 14px) 3px clamp(8px, 2.4vw, 12px); text-align: center; border-radius: clamp(13px, 3.6vw, 18px); background: #fff; color: var(--navy); font: 400 clamp(11px, 3.2vw, 15px)/1.35 Aammu; box-shadow: 0 10px 22px rgba(6,26,48,.16); }
+  .wk-p-cards li svg { flex-shrink: 0; width: clamp(32px, 9.5vw, 44px); height: clamp(32px, 9.5vw, 44px); padding: clamp(7px, 2.2vw, 10px); border-radius: clamp(10px, 3vw, 14px); background: var(--grad); color: #fff; box-shadow: 0 6px 14px rgba(23,111,209,.3); }
 
   /* Form steps: a smaller header, the step dots, back and next */
   .wk-hero.compact .wk-logo { width: 56px; margin-right: auto; }

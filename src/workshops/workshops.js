@@ -37,14 +37,12 @@ export const WORKSHOPS = {
     // the number would be dropped. Set to true once that is applied.
     phone: false,
     // Same look as the poster (brand/worksheet-workshop/poster.html); the
-    // mockup pictures are exported from it with ?mockups (one row, for wide
-    // screens) and ?mockups=mobile (two rows, bigger, for phones).
+    // mockup picture is exported from it with ?mockups.
     poster: {
       kicker: "ސުކޫލު ބަންދުގައި",
       gold: "އާމްދަނީ",
       rest: "ހޯދޭނެ ހުނަރެއް ދަސްކޮށްލަމާ",
       mockups: "/images/workshops/quran-materials-mockups.webp",
-      mockupsMobile: "/images/workshops/quran-materials-mockups-mobile.webp",
     },
     acceptedMessage: `އައްސަލާމް ޢަލައިކުމް!
 
