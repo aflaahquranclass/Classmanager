@@ -449,7 +449,8 @@ export const CSS = `
   .wk-p-kick { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; font: clamp(28px, 8vw, 40px)/1.4 Izyanreethi, Aammu; color: #A8F1F7; word-spacing: -.18em; }
   .wk-p-kick i { width: clamp(28px, 10vw, 60px); height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(168,241,247,0), #A8F1F7); }
   .wk-p-kick i:last-child { transform: scaleX(-1); }
-  .wk-p-title { margin: 6px 0 0; font: 400 clamp(30px, 8.6vw, 50px)/1.35 Aammu; text-shadow: 0 8px 24px rgba(8,30,60,.25); }
+  /* One line: the size follows the card's width (page up to 640px, less the margins and padding). */
+  .wk-p-title { margin: 6px 0 0; white-space: nowrap; font: 400 min(calc((min(100vw, 640px) - 60px) / 11.4), 48px)/1.45 Aammu; text-shadow: 0 8px 24px rgba(8,30,60,.25); }
   .wk-p-title .gold { color: #FFC35A; }
   .wk-p-title .ex { font: 800 .86em/1 Inter, sans-serif; color: #EF9F27; margin-right: 4px; }
   .wk-p-pills { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
