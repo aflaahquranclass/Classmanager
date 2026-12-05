@@ -9,7 +9,8 @@ import { supabase } from "../supabaseClient.js";
 
 // Optional per workshop: minAge/maxAge (leave both out for no age question),
 // speaker, day, time, online, topics, people (what to call the people
-// signing up; students by default), and poster (a header drawn like the
+// signing up; students by default), phone (also ask a contact number,
+// under the Viber number), and poster (a header drawn like the
 // workshop's poster, on the brand gradient with no pattern).
 export const WORKSHOPS = {
   // School-holiday workshop for teachers and parents: making Quran PPTs,
@@ -29,7 +30,12 @@ export const WORKSHOPS = {
       { icon: "video", text: "ކުރު ވީޑިއޯ ހެދުން" },
     ],
     date: ["20 - 24", "ޑިސެންބަރު", "2026"],
+    time: "21:00 - 22:30",
     viber: "9715441",
+    // The contact number field. Off until the database keeps it
+    // (supabase/migrations/20261207_workshop_contact_number.sql); until then
+    // the number would be dropped. Set to true once that is applied.
+    phone: false,
     // Same look as the poster (brand/worksheet-workshop/poster.html); the
     // mockup picture is exported from it with ?mockups.
     poster: {
@@ -124,8 +130,8 @@ export const SLIP_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,applicati
 // Whether the workshop asks for each person's age.
 export const asksAge = (w) => w.minAge != null && w.maxAge != null;
 
-// students: [{ name, age, address, viber }] (no age for a workshop that
-// doesn't ask for it). Uploads the slip under new/, then
+// students: [{ name, age, address, viber, phone }] (no age or phone for a
+// workshop that doesn't ask for it). Uploads the slip under new/, then
 // files the sign-up. The visitor can't read either back; only admins can.
 export async function submitWorkshopRegistration({ workshop, students, file: picked }) {
   const file = await shrinkSlip(picked);
@@ -141,6 +147,7 @@ export async function submitWorkshopRegistration({ workshop, students, file: pic
       ...(String(s.age ?? "").trim() !== "" ? { age: Number(s.age) } : {}),
       address: s.address.trim(),
       viber: s.viber.trim(),
+      ...(String(s.phone ?? "").trim() !== "" ? { phone: s.phone.trim() } : {}),
     })),
     p_slip_path: path,
   });

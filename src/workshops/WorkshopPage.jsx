@@ -11,7 +11,7 @@ import { BANK } from "../payments/slips.js";
 import { WORKSHOPS, workshopSlugOf, isWorkshopOpen, asksAge, submitWorkshopRegistration, SLIP_ACCEPT, SLIP_PICK_MAX_BYTES } from "./workshops.js";
 
 const MAX_STUDENTS = 10;
-const EMPTY = { name: "", age: "", address: "", viber: "" };
+const EMPTY = { name: "", age: "", address: "", viber: "", phone: "" };
 // What the people signing up are called, unless the workshop says otherwise.
 const STUDENTS = { one: "ދަރިވަރު", many: "ދަރިވަރުން", info: "ދަރިވަރުގެ މަޢުލޫމާތު", each: "ކޮންމެ ދަރިވަރަކަށް", add: "އިތުރު ދަރިވަރެއް ހިމަނާ" };
 const peopleOf = (w) => w.people || STUDENTS;
@@ -34,6 +34,7 @@ function studentError(s, w) {
   if (asksAge(w) && (!/^\d{1,2}$/.test(String(s.age).trim()) || age < w.minAge || age > w.maxAge)) return `ޢުމުރު ވާންޖެހޭނީ ${w.minAge} އަހަރާއި ${w.maxAge} އަހަރާ ދެމެދަށް.`;
   if (s.address.trim().length < 2) return "ދާއިމީ އެޑްރެސް ލިޔުއްވާ.";
   if (!/^[+0-9 -]{7,20}$/.test(s.viber.trim())) return "ވައިބަރ ނަންބަރު ރަނގަޅަށް ލިޔުއްވާ.";
+  if (w.phone && !/^[+0-9 -]{7,20}$/.test(s.phone.trim())) return "ގުޅޭނެ ނަންބަރު ރަނގަޅަށް ލިޔުއްވާ.";
   return "";
 }
 
@@ -80,6 +81,7 @@ function PosterHero({ w }) {
       <h1 className="wk-p-title"><span className="gold">{p.gold}</span> {p.rest}<span className="ex">!</span></h1>
       <div className="wk-p-pills">
         <span className="date"><CalendarDays size={18} aria-hidden="true" /><span>{w.date[1]} <Num>{w.date[0]}</Num> އަށް</span></span>
+        {w.time && <span className="date"><Clock size={18} aria-hidden="true" /><span>ރޭގަނޑު <Num>{w.time}</Num></span></span>}
         <span className="fee">ފީ <Num>{w.fee}</Num> ރ.</span>
       </div>
       <img className="wk-p-mockups" src={p.mockups} alt="" width="1080" height="600" />
@@ -274,6 +276,12 @@ export default function WorkshopPage() {
                       <span>ވައިބަރ ނަންބަރު</span>
                       <input className="wk-input wk-short" type="tel" inputMode="tel" dir="ltr" value={s.viber} onChange={(e) => edit(i, "viber", e.target.value)} maxLength={20} required placeholder="7xxxxxx" autoComplete="tel" />
                     </label>
+                    {w.phone && (
+                      <label className="wk-f">
+                        <span>ގުޅޭނެ ނަންބަރު</span>
+                        <input className="wk-input wk-short" type="tel" inputMode="tel" dir="ltr" value={s.phone} onChange={(e) => edit(i, "phone", e.target.value)} maxLength={20} required placeholder="7xxxxxx" />
+                      </label>
+                    )}
                     {errors[i] && <p className="wk-error" role="alert">{errors[i]}</p>}
                   </fieldset>
                 ))}

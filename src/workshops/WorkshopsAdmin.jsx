@@ -149,7 +149,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
   // With ~100 sign-ups: find one by name, number or address.
   const term = search.trim().toLowerCase();
   const shown = (rows || []).filter((r) => !term || (r.students || []).some((s) =>
-    [s.name, s.address, s.viber].some((x) => String(x || "").toLowerCase().includes(term))));
+    [s.name, s.address, s.viber, s.phone].some((x) => String(x || "").toLowerCase().includes(term))));
 
   // Every accepted family's Viber number, once each, for adding to the
   // workshop's Viber group.
@@ -164,9 +164,9 @@ export function AdminWorkshops({ showToast, onCountChange }) {
   // The whole list as a spreadsheet (CSV, opens in Excel), one row per student.
   const downloadList = () => {
     const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const head = ["Status", "Name", "Age", "Address", "Viber", `${asksAge(w) ? "Students" : "People"} in sign-up`, "Total (MVR)", "Sent", "SMS"];
+    const head = ["Status", "Name", "Age", "Address", "Viber", "Contact number", `${asksAge(w) ? "Students" : "People"} in sign-up`, "Total (MVR)", "Sent", "SMS"];
     const lines = all.flatMap((r) => (r.students || []).map((st) => [
-      STATUS[r.status].label, st.name, st.age, st.address, st.viber, r.student_count, r.total,
+      STATUS[r.status].label, st.name, st.age, st.address, st.viber, st.phone, r.student_count, r.total,
       new Date(r.created_at).toLocaleString("en-GB", { timeZone: "Indian/Maldives" }),
       sentAt[msgTag(r.id)]?.status || "",
     ].map(cell).join(",")));
@@ -236,7 +236,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
       </div>
       <label className="wa-search">
         <Search size={17} aria-hidden="true" />
-        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, Viber number or address" dir="auto" />
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, number or address" dir="auto" />
       </label>
 
       {error && <div className="tp-card wa-error" role="alert">Couldn’t load sign-ups: {error}</div>}
@@ -263,6 +263,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
                       {s.age != null && <span>Age {s.age}</span>}
                       <span dir="auto">{s.address}</span>
                       <a href={viberLink(s.viber)}>Viber {s.viber}</a>
+                      {s.phone && <a href={`tel:${String(s.phone).replace(/[^\d+]/g, "")}`}>Call {s.phone}</a>}
                     </div>
                   </li>
                 ))}
