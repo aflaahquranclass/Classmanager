@@ -84,7 +84,10 @@ function PosterHero({ w }) {
         {w.time && <span className="date"><Clock size={18} aria-hidden="true" /><span>ރޭގަނޑު <Num>{w.time}</Num></span></span>}
         <span className="fee">ފީ <Num>{w.fee}</Num> ރ.</span>
       </div>
-      <img className="wk-p-mockups" src={p.mockups} alt="" width="1080" height="600" />
+      <picture>
+        {p.mockupsMobile && <source media="(max-width: 559px)" srcSet={p.mockupsMobile} width="810" height="795" />}
+        <img className={`wk-p-mockups ${p.mockupsMobile ? "has-mobile" : ""}`} src={p.mockups} alt="" width="1080" height="600" />
+      </picture>
       {w.topicsTitle && <h2 className="wk-p-lead">{w.topicsTitle}</h2>}
       <ul className="wk-p-cards">
         {w.topics.map((t) => {
@@ -468,7 +471,10 @@ export const CSS = `
   .wk-p-pills .date .wk-num { color: var(--blue); font-size: 17px; }
   .wk-p-pills .fee { background: #EF9F27; color: #fff; box-shadow: 0 8px 20px rgba(239,159,39,.35); }
   .wk-p-pills .fee .wk-num { font-size: 18px; font-weight: 800; }
-  .wk-p-mockups { display: block; width: calc(100% + 24px); height: auto; margin: 8px -12px 0; }
+  /* Wider than the card so the mockups read at phone size; the card clips the empty edges. */
+  .wk-p-mockups { display: block; width: calc(100% + 48px); max-width: none; height: auto; margin: 6px -24px -6%; }
+  /* Phones get the two-row picture: the pieces sit bigger. */
+  @media (max-width: 559px) { .wk-p-mockups.has-mobile { width: calc(100% + 20px); margin: 10px -10px 2px; } }
   .wk-p-lead { margin: 0; font: 400 clamp(18px, 5vw, 22px)/1.5 Aammu; }
   .wk-p-cards { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .wk-p-cards li { display: flex; align-items: center; gap: 8px; padding: 8px 8px; text-align: right; border-radius: 18px; background: #fff; color: var(--navy); font: 400 15px/1.4 Aammu; box-shadow: 0 10px 22px rgba(6,26,48,.16); }
