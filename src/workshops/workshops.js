@@ -8,8 +8,9 @@
 import { supabase } from "../supabaseClient.js";
 
 // Optional per workshop: minAge/maxAge (leave both out for no age question),
-// speaker, day, time, online, topics, and people (what to call the people
-// signing up; students by default).
+// speaker, day, time, online, topics, people (what to call the people
+// signing up; students by default), and poster (a header drawn like the
+// workshop's poster, on the brand gradient with no pattern).
 export const WORKSHOPS = {
   // School-holiday workshop for teachers and parents: making Quran PPTs,
   // worksheets, student books and short videos. Open to any age.
@@ -29,6 +30,14 @@ export const WORKSHOPS = {
     ],
     date: ["20 - 24", "ޑިސެންބަރު", "2026"],
     viber: "9715441",
+    // Same look as the poster (brand/worksheet-workshop/poster.html); the
+    // mockup picture is exported from it with ?mockups.
+    poster: {
+      kicker: "ސުކޫލު ބަންދުގައި",
+      gold: "އާމްދަނީ",
+      rest: "ހޯދޭނެ ހުނަރެއް ދަސްކޮށްލަމާ",
+      mockups: "/images/workshops/quran-materials-mockups.png",
+    },
     acceptedMessage: `އައްސަލާމް ޢަލައިކުމް!
 
 ސުކޫލު ބަންދުގެ "އާމްދަނީ ހޯދޭނެ ހުނަރެއް ދަސްކޮށްލަމާ!" ވޯކްޝޮޕަށް ތިޔަ ބޭފުޅާގެ ރަޖިސްޓްރޭޝަން ފީ ވަނީ ލިބިފައެވެ.

@@ -66,6 +66,34 @@ export function CopyButton({ text }) {
   );
 }
 
+// The full header drawn like the workshop's poster: logo, kicker, title,
+// date and fee pills, the mockups, then what it covers.
+function PosterHero({ w }) {
+  const p = w.poster;
+  return (
+    <header className="wk-hero wk-poster">
+      <div className="wk-p-top">
+        <span className="wk-p-label">{w.label}</span>
+        <img src="/images/logo-full-white.png" alt="Aflaah Quran Class" />
+      </div>
+      <div className="wk-p-kick"><i aria-hidden="true" /><span>{p.kicker}</span><i aria-hidden="true" /></div>
+      <h1 className="wk-p-title"><span className="gold">{p.gold}</span> {p.rest}<span className="ex">!</span></h1>
+      <div className="wk-p-pills">
+        <span className="date"><CalendarDays size={18} aria-hidden="true" /><span>{w.date[1]} <Num>{w.date[0]}</Num> އަށް</span></span>
+        <span className="fee">ފީ <Num>{w.fee}</Num> ރ.</span>
+      </div>
+      <img className="wk-p-mockups" src={p.mockups} alt="" width="1080" height="600" />
+      {w.topicsTitle && <h2 className="wk-p-lead">{w.topicsTitle}</h2>}
+      <ul className="wk-p-cards">
+        {w.topics.map((t) => {
+          const Icon = TOPIC_ICONS[t.icon] || FileText;
+          return <li key={t.text}><Icon size={22} aria-hidden="true" /><span>{t.text}</span></li>;
+        })}
+      </ul>
+    </header>
+  );
+}
+
 function Hero({ w, compact }) {
   const head = (
     <>
@@ -77,6 +105,7 @@ function Hero({ w, compact }) {
     </>
   );
   if (compact) return <header className="wk-hero compact">{head}</header>;
+  if (w.poster) return <PosterHero w={w} />;
   return (
     <header className="wk-hero">
       {head}
@@ -180,7 +209,7 @@ export default function WorkshopPage() {
   };
 
   return (
-    <div className="wk" dir="rtl" lang="dv">
+    <div className={`wk ${w.poster ? "wk-plain" : ""}`} dir="rtl" lang="dv">
       <style>{CSS}</style>
       <main className="wk-wrap">
         {!sent && <Hero w={w} compact={step > 0} />}
@@ -404,6 +433,42 @@ export const CSS = `
   .wk-done h2 { margin: 10px 0 6px; font: 400 26px/1.4 Aammu; }
   .wk-done p { margin: 0; font-size: 16px; line-height: 1.7; }
   .wk-msg { padding: 60px 0; text-align: center; font-size: 18px; }
+
+  /* Poster header (a workshop with poster in workshops.js): the brand
+     gradient card with the poster's heading, pills, mockups and topic cards.
+     The page itself has no pattern. */
+  @font-face { font-family: "Izyanreethi"; src: url("/fonts/MvIzyanreethi-Bold.ttf"); font-display: swap; unicode-range: U+0780-07BF; }
+  .wk.wk-plain { background: linear-gradient(180deg, #FFFFFF 0%, #F3F8FC 100%); }
+  .wk-poster { position: relative; overflow: hidden; margin: 0 -4px; padding: 16px 16px 18px; border-radius: 28px; text-align: center; color: #fff;
+    background: radial-gradient(ellipse 80% 45% at 50% 60%, rgba(255,255,255,.16), rgba(255,255,255,0) 70%), linear-gradient(160deg, #0D4F85 0%, #176FD1 52%, #0A94B1 100%);
+    box-shadow: 0 20px 44px rgba(13,79,133,.28); }
+  .wk-p-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .wk-p-top img { width: 62px; }
+  .wk-p-label { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 7px; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.3); font: 14px/1.4 Aammu; }
+  .wk-p-label::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #EF9F27; }
+  .wk-p-kick { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; font: clamp(28px, 8vw, 40px)/1.4 Izyanreethi, Aammu; color: #A8F1F7; word-spacing: -.18em; }
+  .wk-p-kick i { width: clamp(28px, 10vw, 60px); height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(168,241,247,0), #A8F1F7); }
+  .wk-p-kick i:last-child { transform: scaleX(-1); }
+  .wk-p-title { margin: 6px 0 0; font: 400 clamp(30px, 8.6vw, 50px)/1.35 Aammu; text-shadow: 0 8px 24px rgba(8,30,60,.25); }
+  .wk-p-title .gold { color: #FFC35A; }
+  .wk-p-title .ex { font: 800 .86em/1 Inter, sans-serif; color: #EF9F27; margin-right: 4px; }
+  .wk-p-pills { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .wk-p-pills > span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px 7px; border-radius: 999px; font: 16px/1.4 Aammu; white-space: nowrap; }
+  .wk-p-pills .date { background: #fff; color: var(--navy); box-shadow: 0 8px 20px rgba(6,26,48,.2); }
+  .wk-p-pills .date svg { color: var(--blue); }
+  .wk-p-pills .date .wk-num { color: var(--blue); font-size: 17px; }
+  .wk-p-pills .fee { background: #EF9F27; color: #fff; box-shadow: 0 8px 20px rgba(239,159,39,.35); }
+  .wk-p-pills .fee .wk-num { font-size: 18px; font-weight: 800; }
+  .wk-p-mockups { display: block; width: calc(100% + 24px); height: auto; margin: 8px -12px 0; }
+  .wk-p-lead { margin: 0; font: 400 clamp(18px, 5vw, 22px)/1.5 Aammu; }
+  .wk-p-cards { margin: 10px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .wk-p-cards li { display: flex; align-items: center; gap: 8px; padding: 8px 8px; text-align: right; border-radius: 18px; background: #fff; color: var(--navy); font: 400 15px/1.4 Aammu; box-shadow: 0 10px 22px rgba(6,26,48,.16); }
+  .wk-p-cards li svg { flex-shrink: 0; width: 38px; height: 38px; padding: 8px; border-radius: 14px; background: var(--grad); color: #fff; box-shadow: 0 6px 14px rgba(23,111,209,.3); }
+  @media (min-width: 560px) {
+    .wk-p-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .wk-p-cards li { flex-direction: column; padding: 14px 6px 12px; text-align: center; }
+    .wk-p-cards li svg { width: 44px; height: 44px; padding: 10px; }
+  }
 
   /* Form steps: a smaller header, the step dots, back and next */
   .wk-hero.compact .wk-logo { width: 56px; margin-right: auto; }
