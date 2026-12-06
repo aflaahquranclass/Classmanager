@@ -27,7 +27,16 @@ const ERRORS = {
   save: "ރަޖިސްޓްރޭޝަން ނުފޮނުވުނު. އަލުން މަސައްކަތް ކުރައްވާ.",
   noSlip: "ފައިސާ ޖަމާކުރި ސްލިޕް އަޕްލޯޑް ކުރައްވާ.",
   bigSlip: "ސްލިޕްގެ ފައިލް ވަރަށް ބޮޑު. ސްކްރީންޝޮޓެއް ނުވަތަ ކުޑަ ފައިލެއް އަޕްލޯޑް ކުރައްވާ.",
-  noChoice: "ބައިވެރިވާން ބޭނުންވާ ވޯކްޝޮޕް ހޮއްވަވާ.",
+  noChoice: "ބައިވެރިވާން ބޭނުންވާ ވޯކްޝޮޕް އިޙްތިޔާރުކުރައްވާ.",
+};
+
+// A Maldives number: 7 digits, starting with 7 or 9.
+const NUMBER = /^[79]\d{6}$/;
+const NUMBER_HINT = "7 ނުވަތަ 9 އިން ފެށޭ 7 ދިޖިޓުގެ ނަންބަރެއް ލިޔުއްވާ.";
+// Keeps only the digits as they're typed or pasted, without a +960 in front.
+const digitsOnly = (v) => {
+  const d = String(v).replace(/\D/g, "");
+  return (d.length > 7 && d.startsWith("960") ? d.slice(3) : d).slice(0, 7);
 };
 
 // What is wrong with one person's details, or "".
@@ -36,8 +45,8 @@ function studentError(s, w) {
   const age = Number(s.age);
   if (asksAge(w) && (!/^\d{1,2}$/.test(String(s.age).trim()) || age < w.minAge || age > w.maxAge)) return `ޢުމުރު ވާންޖެހޭނީ ${w.minAge} އަހަރާއި ${w.maxAge} އަހަރާ ދެމެދަށް.`;
   if (s.address.trim().length < 2) return "ދާއިމީ އެޑްރެސް ލިޔުއްވާ.";
-  if (!/^[+0-9 -]{7,20}$/.test(s.viber.trim())) return "ވައިބަރ ނަންބަރު ރަނގަޅަށް ލިޔުއްވާ.";
-  if (w.phone && !/^[+0-9 -]{7,20}$/.test(s.phone.trim())) return "ގުޅޭނެ ނަންބަރު ރަނގަޅަށް ލިޔުއްވާ.";
+  if (!NUMBER.test(s.viber.trim())) return `ވައިބަރ ނަންބަރަށް ${NUMBER_HINT}`;
+  if (w.phone && !NUMBER.test(s.phone.trim())) return `ގުޅޭނެ ނަންބަރަށް ${NUMBER_HINT}`;
   return "";
 }
 
@@ -281,7 +290,7 @@ export default function WorkshopPage() {
             <button type="button" className="wk-submit wk-start" onClick={() => go(1)}>
               ރަޖިސްޓަރ ވުމަށް <ArrowLeft size={20} aria-hidden="true" />
             </button>
-            <p className="wk-small">ސުވާލެއް އޮތިއްޔާ ވައިބަރ <Num>{w.viber}</Num></p>
+            <p className="wk-small">ސުވާލެއް އޮތްނަމަ ވައިބަރ <Num>{w.viber}</Num></p>
           </>
         ) : (
           <>
@@ -294,7 +303,7 @@ export default function WorkshopPage() {
               <form className="wk-card" onSubmit={toPayment} noValidate>
                 {w.choices && (
                   <fieldset id="wk-choices" className="wk-pick">
-                    <legend className="wk-h2">ވޯކްޝޮޕް ހޮއްވަވާ</legend>
+                    <legend className="wk-h2">ބައިވެރިވާން ބޭނުންވާ ވޯކްޝޮޕް އިޙްތިޔާރުކުރައްވާ{"\u00a0"}!</legend>
                     <p className="wk-pick-lead">{w.choicesTitle}</p>
                     {[...w.choices].sort((x, y) => percentOff(y) - percentOff(x)).map((c) => <ChoiceCard key={c.key} c={c} month={w.date[1]} picked={choiceKey === c.key} onPick={pick} />)}
                     {error === ERRORS.noChoice && <p className="wk-error" role="alert">{error}</p>}
@@ -328,12 +337,12 @@ export default function WorkshopPage() {
                     </label>
                     <label className="wk-f">
                       <span>ވައިބަރ ނަންބަރު</span>
-                      <input className="wk-input wk-short" type="tel" inputMode="tel" dir="ltr" value={s.viber} onChange={(e) => edit(i, "viber", e.target.value)} maxLength={20} required placeholder="7xxxxxx" autoComplete="tel" />
+                      <input className="wk-input wk-short" type="tel" inputMode="numeric" dir="ltr" value={s.viber} onChange={(e) => edit(i, "viber", digitsOnly(e.target.value))} required placeholder="7xxxxxx" autoComplete="tel" />
                     </label>
                     {w.phone && (
                       <label className="wk-f">
                         <span>ގުޅޭނެ ނަންބަރު</span>
-                        <input className="wk-input wk-short" type="tel" inputMode="tel" dir="ltr" value={s.phone} onChange={(e) => edit(i, "phone", e.target.value)} maxLength={20} required placeholder="7xxxxxx" />
+                        <input className="wk-input wk-short" type="tel" inputMode="numeric" dir="ltr" value={s.phone} onChange={(e) => edit(i, "phone", digitsOnly(e.target.value))} required placeholder="7xxxxxx" />
                       </label>
                     )}
                     {errors[i] && <p className="wk-error" role="alert">{errors[i]}</p>}
@@ -441,7 +450,7 @@ export const CSS = `
   .wk-fact.online svg { background: linear-gradient(135deg, #F04438, #B42318); }
 
   .wk-card { margin-top: 22px; padding: 20px 16px 22px; border-radius: 22px; background: #fff; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(18,59,103,.08); }
-  .wk-h2 { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; font: 400 22px/1.4 Aammu; color: var(--blue); }
+  .wk-h2 { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; font: 400 22px/1.5 Aammu; color: var(--blue); }
   .wk-h2::before { content: ""; width: 6px; height: 24px; border-radius: 4px; background: var(--grad); }
   .wk-h2:not(:first-child) { margin-top: 26px; }
 

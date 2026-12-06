@@ -25,8 +25,9 @@ export const SECURITY_HEADERS = {
   "X-Frame-Options": "SAMEORIGIN",
   // Other sites see only "aflaahqc.com" as where a visitor came from, never the page.
   "Referrer-Policy": "strict-origin-when-cross-origin",
-  // The microphone is for Check my Reading on this site only; nothing else is used.
-  "Permissions-Policy": "camera=(), microphone=(self), geolocation=(), payment=(), usb=()",
+  // The microphone is for Check my Reading, and the camera for taking a photo
+  // of a payment slip in the upload box; both on this site only.
+  "Permissions-Policy": "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
   // A page on another site that opens the portal can't reach into it.
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
 };
