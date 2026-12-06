@@ -10,43 +10,51 @@ import { supabase } from "../supabaseClient.js";
 // Optional per workshop: minAge/maxAge (leave both out for no age question),
 // speaker, day, time, online, topics, people (what to call the people
 // signing up; students by default), phone (also ask a contact number,
-// under the Viber number), and poster (a header drawn like the
-// workshop's poster, on the brand gradient with no pattern).
+// under the Viber number), poster (a header drawn like the workshop's
+// poster, on the brand gradient with no pattern), and choices (the visitor
+// picks one; each has its own fee per person, which replaces fee).
 export const WORKSHOPS = {
-  // School-holiday workshop for teachers and parents: making Quran PPTs,
-  // worksheets, student books and short videos. Open to any age.
+  // School-holiday workshops for teachers and parents, on one form: Quran
+  // worksheets and student books (20–21 Dec), Quran PPTs (22–23 Dec), or
+  // both for less. Open to any age. The fees are also in the database
+  // (supabase/migrations/20261208_quran_materials_choice.sql).
   "quran-materials": {
     key: "quran-materials-2026-12",
-    fee: 575, // MVR per person
+    fee: 250, // the lowest fee, for the header; each choice has its own
+    choicesTitle: "ޤުރްއާން ކިޔަވައި ދިނުމުގެ ދާއިރާއިން",
+    // text: the name; days: in December; was: the price it replaces (shown
+    // crossed out, with the percent off). Same order and names as the main
+    // poster (brand/quran-materials/main.html); the form lists the offer first.
+    choices: [
+      { key: "worksheets", fee: 250, icon: "worksheet", text: "ވޯކްޝީޓް އަދި ފޮތް ހަދަން ދަސްކޮށްދިނުން", days: "20 - 21", admin: "Worksheets & books (20–21 Dec)" },
+      { key: "ppt", fee: 250, icon: "ppt", text: "ޕީޕީޓީ ހަދަން ދަސްކޮށްދިނުން", days: "22 - 23", admin: "PPT (22–23 Dec)" },
+      { key: "both", fee: 399, was: 500, icon: "both", text: "ދެ ވޯކްޝޮޕްވެސް", days: "20 - 23", admin: "Both workshops (20–23 Dec)" },
+    ],
     lastDay: "2026-12-19", // sign-up closes after this day (Maldives time); the workshop starts on the 20th
     label: "ސުކޫލު ބަންދުގެ ވޯކްޝޮޕް",
-    title: ["އާމްދަނީ ހޯދޭނެ ހުނަރެއް", "ދަސްކޮށްލަމާ!"],
+    title: ["ޤުރްއާނުގެ ދާއިރާއިން", "ޑިޖިޓަލް ހުނަރު ވޯކްޝޮޕްސް!"],
     people: { one: "ބައިވެރިޔާ", many: "ބައިވެރިން", info: "ބައިވެރިޔާގެ މަޢުލޫމާތު", each: "ކޮންމެ ބައިވެރިއަކަށް", add: "އިތުރު ބައިވެރިއެއް ހިމަނާ" },
-    topicsTitle: "ޤުރްއާން ކިޔަވައި ދިނުމަށް ބޭނުންވާ",
-    topics: [
-      { icon: "ppt", text: "ޕީޕީޓީ ހެދުން" },
-      { icon: "worksheet", text: "ވޯކްޝީޓް ޑިޒައިން" },
-      { icon: "book", text: "ދަރިވަރުންގެ ފޮތް" },
-      { icon: "video", text: "ކުރު ވީޑިއޯ ހެދުން" },
-    ],
-    date: ["20 - 24", "ޑިސެންބަރު", "2026"],
+    date: ["20 - 23", "ޑިސެންބަރު", "2026"],
     time: "21:00 - 22:30",
+    online: true,
     viber: "9715441",
-    // The contact number field. Off until the database keeps it
-    // (supabase/migrations/20261207_workshop_contact_number.sql); until then
-    // the number would be dropped. Set to true once that is applied.
-    phone: false,
+    // Also ask a contact number, under the Viber number (kept by the
+    // database since 20261208_quran_materials_choice.sql).
+    phone: true,
     // Same look as the poster (brand/worksheet-workshop/poster.html); the
-    // mockup picture is exported from it with ?mockups.
+    // mockup picture (a student book and a laptop) is drawn in
+    // brand/quran-materials/mockups.html.
     poster: {
       kicker: "ސުކޫލު ބަންދުގައި",
-      gold: "އާމްދަނީ",
-      rest: "ހޯދޭނެ ހުނަރެއް ދަސްކޮށްލަމާ",
-      mockups: "/images/workshops/quran-materials-mockups.webp",
+      // The heading: before, then gold, then rest and "!".
+      before: "ޤުރްއާނުގެ ދާއިރާއިން",
+      gold: "ޑިޖިޓަލް ހުނަރު",
+      rest: "ވޯކްޝޮޕްސް",
+      mockups: "/images/workshops/quran-materials-mockups-2.webp",
     },
     acceptedMessage: `އައްސަލާމް ޢަލައިކުމް!
 
-ސުކޫލު ބަންދުގެ "އާމްދަނީ ހޯދޭނެ ހުނަރެއް ދަސްކޮށްލަމާ!" ވޯކްޝޮޕަށް ތިޔަ ބޭފުޅާގެ ރަޖިސްޓްރޭޝަން ފީ ވަނީ ލިބިފައެވެ.
+ސުކޫލު ބަންދުގެ "ޤުރްއާނުގެ ދާއިރާއިން ޑިޖިޓަލް ހުނަރު" ވޯކްޝޮޕަށް ތިޔަ ބޭފުޅާގެ ރަޖިސްޓްރޭޝަން ފީ ވަނީ ލިބިފައެވެ.
 
 ވޯކްޝޮޕާ ގުޅޭ މަޢުލޫމާތު ހިއްސާކުރުމަށްޓަކައި، ވައިބަރ ގްރޫޕަށް މި ނަންބަރު ވަރަށް އަވަހަށް އެޑްކޮށްދޭނަމެވެ.
 
@@ -133,7 +141,12 @@ export const asksAge = (w) => w.minAge != null && w.maxAge != null;
 // students: [{ name, age, address, viber, phone }] (no age or phone for a
 // workshop that doesn't ask for it). Uploads the slip under new/, then
 // files the sign-up. The visitor can't read either back; only admins can.
-export async function submitWorkshopRegistration({ workshop, students, file: picked }) {
+// The chosen option of a workshop with choices, by its key.
+export const choiceOf = (w, key) => (w.choices || []).find((c) => c.key === key) || null;
+// Percent off for a choice with a "was" price, e.g. 399 instead of 500 → 20.
+export const percentOff = (c) => (c?.was ? Math.round((1 - c.fee / c.was) * 100) : 0);
+
+export async function submitWorkshopRegistration({ workshop, choice, students, file: picked }) {
   const file = await shrinkSlip(picked);
   if (file.size > SLIP_MAX_BYTES) throw new Error("bigSlip");
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
@@ -150,6 +163,7 @@ export async function submitWorkshopRegistration({ workshop, students, file: pic
       ...(String(s.phone ?? "").trim() !== "" ? { phone: s.phone.trim() } : {}),
     })),
     p_slip_path: path,
+    ...(choice ? { p_choice: choice } : {}),
   });
   if (error) {
     const m = error.message;

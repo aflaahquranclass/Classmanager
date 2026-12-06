@@ -5,8 +5,10 @@
 // decision; the admin contacts the family on Viber. Saved in
 // workshop_registrations (supabase/migrations/20261120_workshop_registrations.sql).
 // Once accepted, the admin can send the workshop's acceptance message by SMS
-// to the sign-up's Viber number(s) (the app's usual SMS, saved in
-// Notifications history).
+// to the sign-up's contact number(s), or Viber number(s) where there is no
+// contact number (the app's usual SMS, saved in
+// Notifications history). A workshop with choices (the holiday workshops)
+// shows each sign-up's choice, a count per choice, and can be filtered by it.
 
 import { useState, useEffect, useCallback } from "react";
 import { CheckCircle2, XCircle, RotateCw, Trash2, Hourglass, Copy, ExternalLink, FileText, CalendarCheck, Users, MessageSquare, Send, Check, Search, Download, Phone } from "lucide-react";
@@ -16,14 +18,16 @@ export { usePendingWorkshopCount };
 import { TP } from "../shared.jsx";
 import { confirmDialog } from "../ConfirmDialog.jsx";
 import { THAANA_FONT, loadThaanaFont } from "../exams/reportStrings.js";
-import { WORKSHOPS, asksAge } from "./workshops.js";
+import { WORKSHOPS, asksAge, choiceOf } from "./workshops.js";
 import { createNotification } from "../notifications/smsSend.js";
 
 const MSG_AUDIENCE = "workshop_accepted";
 // The SMS is saved with this label in Notifications history; the tag at the
 // end links it back to the sign-up, so its card can show it was sent.
 const msgTag = (id) => `#${id.slice(0, 8)}`;
-const numbersOf = (r) => [...new Set((r.students || []).map((s) => String(s.viber).trim()).filter(Boolean))];
+// The SMS goes to each student's contact number; a sign-up without one (the
+// prayer session didn't ask) falls back to the Viber number.
+const numbersOf = (r) => [...new Set((r.students || []).map((s) => String(s.phone || s.viber || "").trim()).filter(Boolean))];
 
 const SLIP_BUCKET = "registration-slips";
 const FILTERS = [
@@ -55,6 +59,8 @@ export function AdminWorkshops({ showToast, onCountChange }) {
   const nouns = (n) => (n === 1 ? noun : asksAge(w) ? "students" : "people");
   const [filter, setFilter] = useState("pending");
   const [search, setSearch] = useState("");
+  const [only, setOnly] = useState(""); // one choice of a workshop with choices, or "" for all
+  useEffect(() => { setOnly(""); }, [slug]);
   const [rows, setRows] = useState(null); // this filter
   const [all, setAll] = useState([]); // every sign-up for the summary
   const [error, setError] = useState("");
@@ -148,8 +154,11 @@ export function AdminWorkshops({ showToast, onCountChange }) {
 
   // With ~100 sign-ups: find one by name, number or address.
   const term = search.trim().toLowerCase();
-  const shown = (rows || []).filter((r) => !term || (r.students || []).some((s) =>
-    [s.name, s.address, s.viber, s.phone].some((x) => String(x || "").toLowerCase().includes(term))));
+  const shown = (rows || []).filter((r) => (!only || r.choice === only) && (!term || (r.students || []).some((s) =>
+    [s.name, s.address, s.viber, s.phone].some((x) => String(x || "").toLowerCase().includes(term)))));
+  const choiceLabel = (r) => choiceOf(w, r.choice)?.admin || r.choice || "";
+  // People per choice (both = in both workshops), leaving out rejected sign-ups.
+  const perChoice = (w.choices || []).map((c) => ({ ...c, people: counted.filter((r) => r.choice === c.key).reduce((n, r) => n + r.student_count, 0) }));
 
   // Every accepted family's Viber number, once each, for adding to the
   // workshop's Viber group.
@@ -164,9 +173,9 @@ export function AdminWorkshops({ showToast, onCountChange }) {
   // The whole list as a spreadsheet (CSV, opens in Excel), one row per student.
   const downloadList = () => {
     const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const head = ["Status", "Name", "Age", "Address", "Viber", "Contact number", `${asksAge(w) ? "Students" : "People"} in sign-up`, "Total (MVR)", "Sent", "SMS"];
+    const head = ["Status", ...(w.choices ? ["Workshop"] : []), "Name", "Age", "Address", "Viber", "Contact number", `${asksAge(w) ? "Students" : "People"} in sign-up`, "Total (MVR)", "Sent", "SMS"];
     const lines = all.flatMap((r) => (r.students || []).map((st) => [
-      STATUS[r.status].label, st.name, st.age, st.address, st.viber, st.phone, r.student_count, r.total,
+      STATUS[r.status].label, ...(w.choices ? [choiceLabel(r)] : []), st.name, st.age, st.address, st.viber, st.phone, r.student_count, r.total,
       new Date(r.created_at).toLocaleString("en-GB", { timeZone: "Indian/Maldives" }),
       sentAt[msgTag(r.id)]?.status || "",
     ].map(cell).join(",")));
@@ -210,7 +219,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
           </select>
         )}
         <div className="wa-title" dir="rtl">{w.label}</div>
-        <div className="wa-meta"><bdi dir="rtl">{w.date.join(" ")}</bdi>{w.time && <> · <bdi dir="ltr">{w.time}</bdi></>} · MVR {w.fee} per {noun} · {w.closed ? "sign-up closed" : `sign-up until ${w.lastDay}`}</div>
+        <div className="wa-meta"><bdi dir="rtl">{w.date.join(" ")}</bdi>{w.time && <> · <bdi dir="ltr">{w.time}</bdi></>} · {w.choices ? w.choices.map((c) => `${c.admin} MVR ${c.fee}`).join(" · ") : `MVR ${w.fee}`} per {noun} · {w.closed ? "sign-up closed" : `sign-up until ${w.lastDay}`}</div>
         <a className="wa-url" href={pageUrl(slug)} target="_blank" rel="noreferrer">{pageUrl(slug)}</a>
         <div className="wa-link-actions">
           <button type="button" className="tp-btn-gradient" onClick={copyLink}><Copy size={16} aria-hidden="true" /> Copy link</button>
@@ -222,6 +231,11 @@ export function AdminWorkshops({ showToast, onCountChange }) {
           <div><dt>Fees</dt><dd>MVR {summary.total.toLocaleString()}</dd></div>
           <div><dt>Waiting</dt><dd>{summary.waiting}</dd></div>
         </dl>
+        {w.choices && (
+          <dl className="wa-stats wa-choice-stats">
+            {perChoice.map((c) => <div key={c.key}><dt>{c.admin}</dt><dd>{c.people} {c.people === 1 ? noun : nouns(2)}</dd></div>)}
+          </dl>
+        )}
         <p className="wa-note">Totals leave out rejected sign-ups.</p>
         <div className="wa-link-actions">
           <button type="button" className="tp-btn-outline" onClick={copyNumbers}><Phone size={16} aria-hidden="true" /> Copy accepted Viber numbers</button>
@@ -234,6 +248,13 @@ export function AdminWorkshops({ showToast, onCountChange }) {
           <button key={x.key} type="button" aria-pressed={filter === x.key} className={`tp-segment-btn ${filter === x.key ? "tp-segment-btn-active" : ""}`} onClick={() => setFilter(x.key)}>{x.label}{x.key !== "all" ? ` (${all.filter((r) => r.status === x.key).length})` : ` (${all.length})`}</button>
         ))}
       </div>
+      {w.choices && (
+        <div className="tp-segment" role="group" aria-label="Workshop" style={{ marginBottom: 0, alignSelf: "flex-start", flexWrap: "wrap" }}>
+          {[{ key: "", admin: "All workshops" }, ...w.choices].map((c) => (
+            <button key={c.key} type="button" aria-pressed={only === c.key} className={`tp-segment-btn ${only === c.key ? "tp-segment-btn-active" : ""}`} onClick={() => setOnly(c.key)}>{c.key ? c.admin.replace(/ \(.*\)$/, "") : c.admin}</button>
+          ))}
+        </div>
+      )}
       <label className="wa-search">
         <Search size={17} aria-hidden="true" />
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, number or address" dir="auto" />
@@ -255,6 +276,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
                 <div className="wa-count"><Users size={16} aria-hidden="true" /> {r.student_count} {nouns(r.student_count)} · <b>MVR {Number(r.total).toLocaleString()}</b></div>
                 <span className="wa-badge" style={{ color: st.color, background: st.bg }}>{r.status === "pending" && <Hourglass size={13} aria-hidden="true" />}{st.label}</span>
               </div>
+              {w.choices && <div className={`wa-choice ${r.choice || "none"}`}>{choiceLabel(r) || "No workshop picked"}</div>}
               <ol className="wa-students">
                 {(r.students || []).map((s, i) => (
                   <li key={i}>
@@ -323,6 +345,11 @@ export const waCss = () => `
   .wa-stats dt { font-size: 12px; font-weight: 700; color: ${TP.secondaryText}; text-transform: uppercase; letter-spacing: .04em; }
   .wa-stats dd { margin: 4px 0 0; font-size: 20px; font-weight: 800; color: ${TP.navy}; }
   .wa-note { margin: 0; font-size: 12px; color: ${TP.secondaryText}; }
+  .wa-choice-stats dd { font-size: 17px; }
+  .wa-choice { align-self: flex-start; padding: 4px 10px; border-radius: 8px; background: #E8F1FB; color: ${TP.blue}; font-size: 13px; font-weight: 700; }
+  .wa-choice.ppt { background: #E6F6F8; color: #0A7E97; }
+  .wa-choice.both { background: #FDF3DC; color: #9C6B12; }
+  .wa-choice.none { background: #F1F3F5; color: ${TP.secondaryText}; }
   .wa-error { color: #A5432C; }
   .wa-empty { text-align: center; color: ${TP.secondaryText}; }
   .wa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
