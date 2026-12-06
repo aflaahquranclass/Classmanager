@@ -97,10 +97,9 @@ function ChoiceCard({ c, month, picked, onPick }) {
 }
 
 // The full header drawn like the workshop's poster: logo, kicker, title,
-// date and fee pills, the mockups, then what it covers, or for a workshop
-// with choices its packages (as on the main poster); tapping one opens the
-// form with it picked.
-function PosterHero({ w, onPick }) {
+// date, time, online and fee pills, the mockups, then what it covers (if
+// listed). A workshop with choices shows them only in the form.
+function PosterHero({ w }) {
   const p = w.poster;
   return (
     <header className="wk-hero wk-poster">
@@ -117,26 +116,6 @@ function PosterHero({ w, onPick }) {
         {!w.choices && <span className="fee">ފީ <Num>{w.fee}</Num> ރ.</span>}
       </div>
       <img className="wk-p-mockups" src={p.mockups} alt="" width="1080" height="600" />
-      {w.choices && (
-        <>
-          <h2 className="wk-p-lead">ވޯކްޝޮޕްތައް</h2>
-          <div className="wk-packs">
-            {w.choices.map((c) => {
-              const Icon = TOPIC_ICONS[c.icon] || FileText;
-              const off = percentOff(c);
-              return (
-                <button key={c.key} type="button" className={`wk-pack ${off ? "deal" : ""}`} onClick={() => onPick(c.key)}>
-                  {off > 0 && <span className="wk-pack-off"><Num>{off}%</Num> އޮފް</span>}
-                  <Icon className="wk-pack-icon" aria-hidden="true" />
-                  <b className="wk-pack-name">{c.text}</b>
-                  <span className="wk-pack-when">{w.date[1]} <Num>{c.days}</Num></span>
-                  <span className="wk-pack-price">{c.was && <s><Num>{c.was}</Num></s>}<Num>{c.fee}</Num><small>ރ.</small></span>
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
       {w.topics && (
         <>
           {w.topicsTitle && <h2 className="wk-p-lead">{w.topicsTitle}</h2>}
@@ -152,7 +131,7 @@ function PosterHero({ w, onPick }) {
   );
 }
 
-function Hero({ w, compact, onPick }) {
+function Hero({ w, compact }) {
   const head = (
     <>
       <div className="wk-top">
@@ -163,7 +142,7 @@ function Hero({ w, compact, onPick }) {
     </>
   );
   if (compact) return <header className="wk-hero compact">{head}</header>;
-  if (w.poster) return <PosterHero w={w} onPick={onPick} />;
+  if (w.poster) return <PosterHero w={w} />;
   return (
     <header className="wk-hero">
       {head}
@@ -242,7 +221,6 @@ export default function WorkshopPage() {
   };
 
   const pick = (key) => { setChoiceKey(key); setError(""); };
-  const pickAndStart = (key) => { pick(key); go(1); };
 
   const toPayment = (e) => {
     e.preventDefault();
@@ -281,7 +259,7 @@ export default function WorkshopPage() {
     <div className={`wk ${w.poster ? "wk-plain" : ""}`} dir="rtl" lang="dv">
       <style>{CSS}</style>
       <main className="wk-wrap">
-        {!sent && <Hero w={w} compact={step > 0} onPick={pickAndStart} />}
+        {!sent && <Hero w={w} compact={step > 0} />}
 
         {sent ? (
           <section className="wk-card wk-done wk-sent" aria-live="polite">
@@ -557,43 +535,6 @@ export const CSS = `
   }
   .wk-p-lead { margin: 0; font: 400 clamp(18px, 5vw, 22px)/1.5 Aammu; }
 
-  /* The packages of a workshop with choices, three in a row as on the main
-     poster; the cheaper pair is gold with its percent off on top. */
-  .wk-packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(6px, 2vw, 12px); margin-top: clamp(18px, 4vw, 22px); }
-  .wk-pack { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: clamp(14px, 3.6vw, 20px) 4px clamp(10px, 3vw, 16px); border-radius: clamp(14px, 4vw, 20px);
-    border: 2px solid transparent; background: #fff; color: var(--navy); font: inherit; text-align: center; cursor: pointer; box-shadow: 0 12px 26px rgba(6,26,48,.2); }
-  .wk-pack.deal { border-color: #EF9F27; box-shadow: 0 12px 28px rgba(239,159,39,.35); }
-  .wk-pack-icon { width: clamp(34px, 9vw, 46px); height: clamp(34px, 9vw, 46px); padding: clamp(7px, 2vw, 11px); border-radius: clamp(10px, 2.8vw, 14px); background: var(--grad); color: #fff; box-shadow: 0 6px 14px rgba(23,111,209,.3); }
-  .wk-pack.deal .wk-pack-icon { background: linear-gradient(135deg, #F5B041, #E08A12); box-shadow: 0 6px 14px rgba(239,159,39,.35); }
-  .wk-pack-name { margin-top: 8px; font: 400 clamp(13px, 2.6vw, 15px)/1.45 Aammu; }
-  .wk-pack-when { font-size: clamp(10.5px, 2.9vw, 13px); line-height: 1.5; color: var(--muted); white-space: nowrap; }
-  .wk-pack-when .wk-num { font-weight: 600; }
-  .wk-pack-price { display: flex; align-items: baseline; justify-content: center; gap: 3px; width: 72%; margin-top: auto; padding-top: clamp(6px, 2vw, 10px); border-top: 1.5px dashed #D6E1EC; color: var(--blue); }
-  .wk-pack-price > .wk-num { font-size: clamp(20px, 6.4vw, 32px); font-weight: 800; line-height: 1.2; }
-  .wk-pack-price small { font: clamp(11px, 3vw, 15px) Aammu; color: var(--navy); }
-  .wk-pack-price s { margin-left: 3px; color: #9AAEC3; text-decoration: none; }
-  .wk-pack-price s .wk-num { font-size: clamp(11px, 3vw, 15px); font-weight: 600; text-decoration: line-through; text-decoration-thickness: 1.5px; }
-  .wk-pack.deal .wk-pack-price { color: #D9820F; }
-  .wk-pack-off { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); padding: 1px 10px 3px; border-radius: 999px; background: #EF9F27; color: #fff;
-    font: clamp(11px, 3vw, 14px)/1.5 Aammu; white-space: nowrap; box-shadow: 0 6px 14px rgba(239,159,39,.4); }
-  .wk-pack-off .wk-num { font-size: 1em; }
-  .wk-pack:focus-visible { outline: 3px solid #FFC35A; outline-offset: 2px; }
-  .wk-pack-name { white-space: nowrap; }
-  /* Three in a row once the page is full width (each name still on one
-     line); narrower, the packages sit one under another: icon, name and
-     dates, then price. */
-  @media (max-width: 679px) {
-    .wk-packs { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-    .wk-pack { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; padding: 12px 10px; text-align: right; }
-    .wk-pack-icon { grid-row: 1 / 3; width: 40px; height: 40px; padding: 10px; }
-    .wk-pack-name { margin: 0; font-size: min(15px, 3.85vw); overflow: hidden; text-overflow: ellipsis; }
-    .wk-pack-when { grid-column: 2; font-size: 12.5px; }
-    .wk-pack-price { grid-column: 3; grid-row: 1 / 3; width: auto; margin: 0; padding: 0 8px 0 0; border-top: 0; border-right: 1.5px dashed #D6E1EC; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 3px; }
-    .wk-pack-price > .wk-num { font-size: 22px; }
-    .wk-pack-price small { font-size: 12px; }
-    .wk-pack-price s { flex-basis: 100%; margin: 0; text-align: center; line-height: 1.2; }
-    .wk-pack-off { top: -11px; left: 22px; transform: none; }
-  }
 
   /* A workshop's choices, radio buttons in the form. The cheaper pair is
      gold-edged with its percent off. */
