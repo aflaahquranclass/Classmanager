@@ -15,7 +15,7 @@ import { supabase } from "../supabaseClient.js";
 // picks one; each has its own fee per person, which replaces fee).
 export const WORKSHOPS = {
   // School-holiday workshops for teachers and parents, on one form: Quran
-  // worksheets and student books (20–21 Dec), Quran PPTs (22–23 Dec), or
+  // worksheets and student books (27–28 Dec), Quran PPTs (29–30 Dec), or
   // both for less. Open to any age. The fees are also in the database
   // (supabase/migrations/20261208_quran_materials_choice.sql).
   "quran-materials": {
@@ -26,15 +26,15 @@ export const WORKSHOPS = {
     // crossed out, with the percent off). Same order and names as the main
     // poster (brand/quran-materials/main.html); the form lists the offer first.
     choices: [
-      { key: "worksheets", fee: 250, icon: "worksheet", text: "ވޯކްޝީޓް އަދި ފޮތް ހަދަން ދަސްކޮށްދިނުން", days: "20 - 21", admin: "Worksheets & books (20–21 Dec)" },
-      { key: "ppt", fee: 250, icon: "ppt", text: "ޕީޕީޓީ ހަދަން ދަސްކޮށްދިނުން", days: "22 - 23", admin: "PPT (22–23 Dec)" },
-      { key: "both", fee: 399, was: 500, icon: "both", text: "ދެ ވޯކްޝޮޕްވެސް", days: "20 - 23", admin: "Both workshops (20–23 Dec)" },
+      { key: "worksheets", fee: 250, icon: "worksheet", text: "ވޯކްޝީޓް އަދި ފޮތް ހަދަން ދަސްކޮށްދިނުން", days: "27 - 28", admin: "Worksheets & books (27–28 Dec)" },
+      { key: "ppt", fee: 250, icon: "ppt", text: "ޕީޕީޓީ ހަދަން ދަސްކޮށްދިނުން", days: "29 - 30", admin: "PPT (29–30 Dec)" },
+      { key: "both", fee: 399, was: 500, icon: "both", text: "ދެ ވޯކްޝޮޕްވެސް", days: "27 - 30", admin: "Both workshops (27–30 Dec)" },
     ],
-    lastDay: "2026-12-19", // sign-up closes after this day (Maldives time); the workshop starts on the 20th
+    lastDay: "2026-12-26", // sign-up closes after this day (Maldives time); the workshop starts on the 27th
     label: "ސުކޫލު ބަންދުގެ ވޯކްޝޮޕް",
     title: ["ޤުރްއާނުގެ ދާއިރާއިން", "ޑިޖިޓަލް ހުނަރު ވޯކްޝޮޕްސް!"],
     people: { one: "ބައިވެރިޔާ", many: "ބައިވެރިން", info: "ބައިވެރިޔާގެ މަޢުލޫމާތު", each: "ކޮންމެ ބައިވެރިއަކަށް", add: "އިތުރު ބައިވެރިއެއް ހިމަނާ" },
-    date: ["20 - 23", "ޑިސެންބަރު", "2026"],
+    date: ["27 - 30", "ޑިސެންބަރު", "2026"],
     time: "21:00 - 22:30",
     online: true,
     viber: "9715441",
