@@ -90,17 +90,20 @@ if (DEMO) {
     { taskDate: today, activity: "long", start: pageToUnit(582), end: pageToUnit(584), notes: "" },
   ]);
   h.addMistake({ page: 582, line: 3, verseKey: "78:2", position: 2, wordText: "ٱلنَّبَإِ", taskId: null });
-  // My Hifz Plan: this month from the 1st, Al-Mulk 1 → Al-Qalam 52, 5 ayahs a
-  // day, Friday off. Every day before today is ticked except one missed day
-  // (three days ago) and one with only the new lesson done (two days ago).
+  // My Hifz Plan: this month from the 1st, Friday off. Target 1 by ayah
+  // (Al-Mulk 1–30 in the first week), target 2 by page (pages 564–571 by the
+  // 21st). Every day before today is ticked except one day's Muraja'ah
+  // (three days ago).
   const month = maldivesMonth();
   const done = {};
   for (const d of monthDays(month).filter((d) => d < today)) done[d] = { new: true, muraja: true };
-  delete done[addDays(today, -3)];
-  if (done[addDays(today, -2)]) done[addDays(today, -2)] = { new: true };
+  if (done[addDays(today, -3)]) done[addDays(today, -3)] = { new: true };
   planDemoStore.set(month, {
     startDate: `${month}-01`, restDays: [5],
-    newHifz: { mode: "ayah", perDay: 5, from: ayahNumberOf(67, 1), to: ayahNumberOf(68, 52) },
+    targets: [
+      { mode: "ayah", from: ayahNumberOf(67, 1), to: ayahNumberOf(67, 30), start: `${month}-01`, by: `${month}-07`, perDay: 6 },
+      { mode: "page", from: 564, to: 571, start: `${month}-08`, by: `${month}-21`, perDay: 1 },
+    ],
     muraja: { fromPage: 582, toPage: 604, perDay: 2, withYesterday: true },
     days: {}, done,
   });

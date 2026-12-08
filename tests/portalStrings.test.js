@@ -48,8 +48,8 @@ const FROM_DATA = [
   "page", "pages", "line", "lines", "Juz", "Ayah",
   // My Hifz Plan: the menu entry, its units and its checks (src/hifz/myPlan.js).
   "My Hifz Plan", "ayah", "ayahs", "Line",
-  "Choose ayah, line or page.", "Choose how much to memorise each day.", "Choose where to start and where to finish.",
-  "The finish must come after the start.", "Choose the pages to revise.", "Choose how many pages to revise each day.",
+  "Choose ayah, line or page.", "Choose how much to memorise each day.", "Choose where to start and your target.",
+  "The target must come after the start.", "Choose a finish day after the start day.", "Choose the pages to revise.", "Choose how many pages to revise each day.",
   "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
   "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
 ];

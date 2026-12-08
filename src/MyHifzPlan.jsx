@@ -1,11 +1,12 @@
-// Student portal → My Hifz Plan: the student plans their own month — how much
-// to memorise each day (by ayah, line or page, from where to where), their
-// Muraja'ah each day and their rest days — then ticks each day's targets when
-// they're done. It is the student's own: teachers don't see it. The plan's
-// rules are in src/hifz/myPlan.js, where it's kept in src/hifz/myPlanRepo.js.
+// Student portal → My Hifz Plan: the student's own plan for a month. They set
+// short targets (from where, to where, finished by which day); the plan tells
+// them the least to memorise each day and shows a mini tracker with where
+// they'll be by the end of each week. They pick their Muraja'ah and rest
+// days, then tick each day's targets. Teachers don't see it. The rules are in
+// src/hifz/myPlan.js; where it's kept, src/hifz/myPlanRepo.js.
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, Check, PenLine, BookOpenText, RotateCw, Flame, Lock, Coffee, Trash2, Sparkles } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Check, PenLine, BookOpenText, RotateCw, Flame, Lock, Coffee, Trash2, Target, Flag, Plus, Minus } from "lucide-react";
 import { TP } from "./shared.jsx";
 import { usePortalLang } from "./portalLang.jsx";
 import { maldivesToday, maldivesMonth } from "./dates.js";
@@ -14,113 +15,200 @@ import { SURAH_AYAH_COUNTS } from "./hifz/ayahs.js";
 import { LINES_PER_PAGE, TOTAL_PAGES } from "./hifz/quran.js";
 import { confirmDialog } from "./ConfirmDialog.jsx";
 import {
-  planDays, planStats, newHifzOutlook, continuePlan, shiftMonth, defaultStart, describePortion, describePosition, describePages, amountWord,
-  checkNewHifz, checkMuraja, dayParts, dayFinished, lineOf, pageLineOf, ayahNumberOf, ayahRef, MAX_PER_DAY, weekday,
+  normalizePlan, planDays, planStats, targetProgress, nextTargetStart, continuePlan, minPerDay, studyDates, shiftMonth, lastDayOf, defaultStart,
+  describePortion, describePosition, describeTarget, describeMuraja, convertPosition, amountWord, checkTarget, checkMuraja, dayParts, dayFinished,
+  lineOf, pageLineOf, ayahNumberOf, ayahRef, weekday, MAX_PER_DAY, MURAJA_AMOUNTS,
 } from "./hifz/myPlan.js";
 
 // Saturday first, as the header's week strip.
 const WEEK = [[6, "Saturday"], [0, "Sunday"], [1, "Monday"], [2, "Tuesday"], [3, "Wednesday"], [4, "Thursday"], [5, "Friday"]];
-const MODES = [["ayah", "Ayah"], ["line", "Line"], ["page", "Page"]];
+const addDay = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 const CSS = `
-  .mp { display: flex; flex-direction: column; gap: 16px; }
-  .mp-card { background: #FFFFFF; border: 1px solid #E3ECF5; border-radius: 16px; box-shadow: 0 1px 2px rgba(16,40,70,0.04), 0 4px 16px rgba(16,40,70,0.05); padding: 18px; }
-  .mp-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .mp-top h2 { margin: 0; flex: 1; min-width: 160px; display: flex; align-items: center; gap: 10px; font-size: 19px; color: #0F2F8A; }
-  .mp-top h2 svg { color: ${TP.blue}; }
-  .mp-private { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: ${TP.secondaryText}; }
+  .mp { display: flex; flex-direction: column; gap: 14px; --mp-line: #E6EEF6; --mp-soft: #F5F9FD; --mp-muted: ${TP.secondaryText}; --mp-ok: #1E8A5A; --mp-bad: #C2453D; }
+  .mp-card { background: #FFFFFF; border: 1px solid var(--mp-line); border-radius: 18px; box-shadow: 0 1px 2px rgba(16,40,70,0.04), 0 6px 20px rgba(16,40,70,0.05); padding: 18px; }
+  .mp-row { display: flex; align-items: center; gap: 10px; }
+  .mp-grow { flex: 1; min-width: 0; }
+  .mp-title { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 700; color: #0F2F8A; }
+  .mp-title svg { color: ${TP.blue}; flex-shrink: 0; }
+  .mp-kicker { margin: 6px 4px 0; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--mp-muted); }
+  .mp-muted { color: var(--mp-muted); font-size: 13px; }
+  .mp-private { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
   .mp-month { display: flex; align-items: center; gap: 4px; }
-  .mp-month strong { min-width: 128px; text-align: center; font-size: 15px; color: ${TP.navy}; }
-  .mp-icon-btn { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid ${TP.border}; border-radius: 11px; background: #FFFFFF; color: ${TP.navy}; cursor: pointer; }
-  .mp-icon-btn:focus-visible, .mp-tick:focus-visible, .mp-chip:focus-visible { outline: 2px solid ${TP.blue}; outline-offset: 2px; }
-  [dir="rtl"] .mp-month svg, [dir="rtl"] .mp-flip { transform: scaleX(-1); }
+  .mp-month strong { min-width: 122px; text-align: center; font-size: 15px; color: ${TP.navy}; }
+  .mp-icon { width: 38px; height: 38px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid ${TP.border}; border-radius: 11px; background: #FFFFFF; color: ${TP.navy}; cursor: pointer; }
+  .mp-icon-plain { border-color: transparent; background: transparent; color: var(--mp-muted); }
+  .mp-icon:hover { background: var(--mp-soft); }
+  .mp :is(.mp-icon, .mp-tick, .mp-chip, .mp-seg button, .mp-link, .mp-step button, .mp-add):focus-visible,
+  .mp-sheet :is(.mp-chip, .mp-seg button, .mp-step button):focus-visible { outline: 2px solid ${TP.blue}; outline-offset: 2px; }
+  [dir="rtl"] .mp-flip { transform: scaleX(-1); }
+  .mp-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; font-size: 14px; color: ${TP.navy}; }
+  .mp-stats span { display: inline-flex; align-items: center; gap: 6px; }
+  .mp-link { border: none; background: none; padding: 0; font: inherit; font-size: 14px; font-weight: 700; color: ${TP.blue}; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+  .mp-link-danger { color: var(--mp-bad); }
 
-  .mp-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 14px; }
-  .mp-sum div { background: #F3F8FD; border: 1px solid #E1EDF8; border-radius: 12px; padding: 10px 12px; min-width: 0; }
-  .mp-sum span { display: block; font-size: 12px; color: ${TP.secondaryText}; }
-  .mp-sum strong { display: block; margin-top: 2px; font-size: 15px; color: ${TP.navy}; overflow-wrap: anywhere; }
-  .mp-bar { height: 10px; border-radius: 999px; background: #E8EFF6; overflow: hidden; margin-top: 14px; }
-  .mp-bar > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, ${TP.gradStart}, ${TP.blue} 50%, #22D3E0); transition: width 0.6s ease; }
-  .mp-outlook { margin: 10px 0 0; font-size: 14px; color: #1452A8; }
-  .mp-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  /* ---------- a target: the mini tracker ---------- */
+  .mp-target { padding: 0; overflow: hidden; }
+  .mp-target-top { padding: 16px 18px 14px; background: linear-gradient(135deg, #F2F8FF 0%, #FFFFFF 70%); border-bottom: 1px solid var(--mp-line); }
+  .mp-target-name { margin: 8px 0 0; font-size: 19px; font-weight: 800; color: ${TP.navy}; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+  .mp-target-sub { margin: 2px 0 0; font-size: 13.5px; color: var(--mp-muted); overflow-wrap: anywhere; }
+  .mp-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .mp-pill-on-track { background: #E3F6EC; color: #17704A; }
+  .mp-pill-reached { background: var(--mp-ok); color: #FFFFFF; }
+  .mp-pill-behind { background: #FFF2DC; color: #8A5A12; }
+  .mp-pill-late { background: #FDECEC; color: #A3352E; }
+  .mp-pill-open { background: #EEF4FB; color: #1452A8; }
+  .mp-target-body { padding: 14px 18px 12px; }
+  .mp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .mp-fact { background: var(--mp-soft); border-radius: 12px; padding: 9px 11px; min-width: 0; }
+  .mp-fact span { display: block; font-size: 11.5px; color: var(--mp-muted); }
+  .mp-fact b { display: block; margin-top: 2px; font-size: 15px; color: ${TP.navy}; overflow-wrap: anywhere; }
+  .mp-progress { margin-top: 14px; }
+  .mp-progress-head { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--mp-muted); margin-bottom: 6px; }
+  .mp-progress-head b { color: ${TP.navy}; }
+  .mp-bar { height: 10px; border-radius: 999px; background: #E8EFF6; overflow: hidden; }
+  .mp-bar > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, ${TP.gradStart}, ${TP.blue} 55%, #22D3E0); transition: width 0.6s ease; }
+  .mp-target-reached .mp-bar > div { background: var(--mp-ok); }
+  .mp-alert { margin-top: 12px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; }
+  .mp-alert-behind { background: #FFF7E8; color: #7A5410; }
+  .mp-alert-late { background: #FDECEC; color: #8F2F29; }
+  .mp-alert-reached { background: #E8F7EF; color: #17603F; }
+  .mp-checks { list-style: none; margin: 8px 0 0; padding: 0; position: relative; }
+  .mp-checks::before { content: ""; position: absolute; inset-inline-start: 11px; top: 16px; bottom: 16px; width: 2px; background: var(--mp-line); }
+  .mp-check { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+  .mp-dot { position: relative; z-index: 1; flex-shrink: 0; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 2px solid ${TP.border}; background: #FFFFFF; color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; }
+  .mp-check-ticked .mp-dot { background: var(--mp-ok); border-color: var(--mp-ok); }
+  .mp-check-finish .mp-dot { border-color: ${TP.blue}; color: ${TP.blue}; }
+  .mp-check-finish.mp-check-ticked .mp-dot { color: #FFFFFF; }
+  .mp-check-date { width: 92px; flex-shrink: 0; font-size: 13px; font-weight: 700; color: ${TP.navy}; }
+  .mp-check-what { min-width: 0; font-size: 14px; font-weight: 600; color: ${TP.navy}; }
+  .mp-check-what small { display: block; font-size: 12.5px; font-weight: 400; color: var(--mp-muted); }
+  .mp-target-foot { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--mp-line); }
+  .mp-add { width: 100%; min-height: 52px; border: 1.5px dashed #B9D2EC; border-radius: 16px; background: #FAFCFF; color: ${TP.blue}; font: inherit; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+  .mp-add:hover { background: #F1F7FE; }
 
+  /* ---------- Muraja'ah ---------- */
+  .mp-mur { display: flex; align-items: center; gap: 12px; }
+  .mp-mur-icon { width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: #E7F6F9; color: ${TP.teal}; }
+  .mp-mur strong { display: block; margin: 1px 0; font-size: 15.5px; color: ${TP.navy}; }
+
+  /* ---------- today ---------- */
   .mp-today { background: linear-gradient(135deg, ${TP.gradStart} 0%, ${TP.blue} 100%); color: #FFFFFF; border: none; }
-  .mp-today h3 { margin: 0 0 12px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
-  .mp-today .mp-part { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.25); }
+  .mp-today h3 { margin: 0 0 12px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; }
+  .mp-today .mp-part { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.22); }
   .mp-today .mp-part-label, .mp-today .mp-part-sub { color: rgba(255,255,255,0.8); }
-  .mp-today .mp-part-main { color: #FFFFFF; }
-  .mp-today .mp-tick { border-color: rgba(255,255,255,0.7); background: transparent; color: transparent; }
-  .mp-today .mp-tick[aria-pressed="true"] { background: #FFFFFF; color: #1E8A5A; border-color: #FFFFFF; }
-  .mp-today-rest { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+  .mp-today .mp-part-main { color: #FFFFFF; font-size: 17px; }
+  .mp-today .mp-tick { width: 46px; height: 46px; border-color: rgba(255,255,255,0.7); background: transparent; color: transparent; }
+  .mp-today .mp-tick[aria-pressed="true"] { background: #FFFFFF; color: var(--mp-ok); border-color: #FFFFFF; }
+  .mp-today-note { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; }
+  .mp-today-done { margin: 12px 0 0; font-weight: 700; }
 
   .mp-parts { display: grid; gap: 8px; }
-  .mp-part { display: flex; align-items: center; gap: 12px; border: 1px solid #E1EDF8; border-radius: 12px; padding: 10px 12px; background: #FAFCFE; }
-  .mp-part-text { flex: 1; min-width: 0; }
-  .mp-part-label { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: ${TP.secondaryText}; text-transform: uppercase; letter-spacing: 0.04em; }
-  .mp-part-main { display: block; margin-top: 2px; font-size: 16px; font-weight: 700; color: ${TP.navy}; }
-  .mp-part-sub { display: block; font-size: 13px; color: ${TP.secondaryText}; margin-top: 1px; }
-  .mp-tick { flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; border: 2px solid ${TP.border}; background: #FFFFFF; color: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
-  .mp-tick[aria-pressed="true"] { background: #1E8A5A; border-color: #1E8A5A; color: #FFFFFF; }
-  .mp-tick:disabled { cursor: default; opacity: 0.5; }
+  .mp-part { display: flex; align-items: center; gap: 12px; border: 1px solid var(--mp-line); border-radius: 12px; padding: 10px 12px; background: #FAFCFE; }
+  .mp-part-label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--mp-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .mp-part-main { display: block; margin-top: 2px; font-size: 15.5px; font-weight: 700; color: ${TP.navy}; overflow-wrap: anywhere; }
+  .mp-part-sub { display: block; font-size: 12.5px; color: var(--mp-muted); margin-top: 1px; overflow-wrap: anywhere; }
+  .mp-tick { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; border: 2px solid ${TP.border}; background: #FFFFFF; color: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+  .mp-tick[aria-pressed="true"] { background: var(--mp-ok); border-color: var(--mp-ok); color: #FFFFFF; }
+  .mp-tick:disabled { cursor: default; opacity: 0.45; }
+  .mp-changed { font-size: 10.5px; font-weight: 700; color: #7A5410; background: #FFF4DC; border-radius: 999px; padding: 1px 7px; text-transform: none; letter-spacing: 0; }
 
-  .mp-days { display: grid; gap: 10px; }
-  .mp-day { border: 1px solid #E3ECF5; border-radius: 14px; padding: 12px; background: #FFFFFF; }
-  .mp-day-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .mp-day-date { flex: 1; font-weight: 700; color: ${TP.navy}; font-size: 15px; }
-  .mp-badge { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #EEF4FB; color: #1452A8; white-space: nowrap; }
-  .mp-badge-done { background: #E3F6EC; color: #1E7A50; }
-  .mp-badge-missed { background: #FDECEC; color: #B03A3A; }
-  .mp-badge-today { background: ${TP.blue}; color: #FFFFFF; }
-  .mp-day-done { border-color: #9FD9BE; background: linear-gradient(160deg, #ECFAF4, #FFFFFF 60%); }
-  .mp-day-missed { border-color: #F2C9C9; }
+  /* ---------- the days ---------- */
+  .mp-days { display: grid; gap: 8px; margin-top: 12px; }
+  .mp-day { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--mp-line); border-radius: 14px; padding: 10px; background: #FFFFFF; }
+  .mp-date { width: 46px; flex-shrink: 0; border-radius: 11px; background: var(--mp-soft); text-align: center; padding: 6px 0; color: ${TP.navy}; }
+  .mp-date small { display: block; font-size: 11px; font-weight: 700; color: var(--mp-muted); text-transform: uppercase; }
+  .mp-date b { display: block; font-size: 19px; line-height: 1.15; }
+  .mp-day .mp-parts { flex: 1; min-width: 0; gap: 0; }
+  .mp-day .mp-part { padding: 6px 4px 6px 6px; background: transparent; border-color: transparent; border-radius: 0; }
+  .mp-day .mp-part + .mp-part { border-top: 1px dashed var(--mp-line); }
+  .mp-day .mp-tick { width: 34px; height: 34px; }
+  .mp-day-done { background: linear-gradient(160deg, #F0FAF5, #FFFFFF 70%); border-color: #BFE6D2; }
+  .mp-day-done .mp-date { background: #DDF3E7; color: #17603F; }
+  .mp-day-missed .mp-date { background: #FDECEC; color: #A3352E; }
   .mp-day-today { border-color: ${TP.blue}; box-shadow: 0 0 0 1px ${TP.blue}; }
-  .mp-day-rest { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 1px dashed #D5E3F0; color: ${TP.secondaryText}; font-size: 14px; }
-  .mp-day-rest .mp-day-date { color: ${TP.secondaryText}; font-weight: 600; }
-  .mp-none { font-size: 14px; color: ${TP.secondaryText}; }
+  .mp-day-today .mp-date { background: ${TP.blue}; color: #FFFFFF; }
+  .mp-day-today .mp-date small { color: rgba(255,255,255,0.85); }
+  .mp-day-rest { align-items: center; border-style: dashed; color: var(--mp-muted); font-size: 14px; }
+  .mp-day-rest .mp-date { background: transparent; }
+  .mp-earlier { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; padding: 6px 12px; border-radius: 12px; background: var(--mp-soft); font-size: 14px; color: ${TP.navy}; }
 
-  .mp-empty { text-align: center; padding: 34px 20px; }
-  .mp-empty-icon { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: #EAF1FB; color: ${TP.blue}; margin-bottom: 12px; }
+  .mp-empty { text-align: center; padding: 26px 12px 8px; }
+  .mp-empty-icon { display: inline-grid; place-items: center; width: 62px; height: 62px; border-radius: 20px; background: #EAF1FB; color: ${TP.blue}; margin-bottom: 12px; }
   .mp-empty h3 { margin: 0 0 6px; font-size: 20px; color: ${TP.navy}; }
-  .mp-empty p { margin: 0 auto 16px; max-width: 440px; color: ${TP.secondaryText}; line-height: 1.5; }
+  .mp-empty p { margin: 0 auto 16px; max-width: 440px; color: var(--mp-muted); line-height: 1.5; }
 
-  .mp-form h3 { margin: 0 0 4px; font-size: 17px; color: ${TP.navy}; display: flex; align-items: center; gap: 8px; }
-  .mp-form h3 svg { color: ${TP.blue}; }
-  .mp-section { border-top: 1px solid #E8EFF6; padding-top: 16px; margin-top: 16px; }
-  .mp-section:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
-  .mp-switch { display: flex; align-items: center; gap: 10px; font-weight: 600; color: ${TP.navy}; cursor: pointer; min-height: 40px; }
-  .mp-switch input { width: 20px; height: 20px; accent-color: ${TP.blue}; }
+  /* ---------- forms ---------- */
+  .mp-sheet-back { position: fixed; inset: 0; z-index: 60; background: rgba(13,40,70,0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .mp-sheet { width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; background: #FFFFFF; border-radius: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.25); padding: 20px; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: ${TP.navy}; --mp-muted: ${TP.secondaryText}; }
+  .mp-sheet h3 { margin: 0; font-size: 18px; color: ${TP.navy}; display: flex; align-items: center; gap: 8px; }
+  .mp-sheet h3 svg { color: ${TP.blue}; }
+  .mp-group { margin-top: 18px; }
+  .mp-label { display: block; font-size: 13.5px; font-weight: 700; color: ${TP.navy}; margin-bottom: 7px; }
   .mp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .mp-pos { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 8px; }
+  .mp-pos { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 8px; }
   .mp-pos-one { grid-template-columns: minmax(0, 1fr); }
+  .mp-hint { display: block; margin-top: 6px; font-size: 12.5px; color: var(--mp-muted); min-height: 16px; }
+  .mp-hint b { color: #1452A8; font-weight: 700; }
+  .mp-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 13px; background: #EEF3F9; }
+  .mp-seg button { min-height: 40px; border: none; border-radius: 10px; background: transparent; color: #4A6480; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .mp-seg button[aria-pressed="true"] { background: #FFFFFF; color: ${TP.blue}; box-shadow: 0 2px 8px rgba(18,59,103,0.12); }
   .mp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .mp-chip { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid ${TP.border}; background: #FFFFFF; color: ${TP.navy}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .mp-chip { min-height: 38px; padding: 0 13px; border-radius: 10px; border: 1px solid ${TP.border}; background: #FFFFFF; color: ${TP.navy}; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
   .mp-chip[aria-pressed="true"] { background: ${TP.blue}; color: #FFFFFF; border-color: ${TP.blue}; }
-  .mp-per { display: flex; align-items: center; gap: 10px; }
-  .mp-per .hz-input { max-width: 110px; }
-  .mp-hint { margin: 8px 0 0; font-size: 13px; color: ${TP.secondaryText}; }
+  .mp-calc { margin-top: 18px; border-radius: 16px; padding: 14px 16px; background: linear-gradient(135deg, #EEF6FF, #F6FBFF); border: 1px solid #D3E5F8; }
+  .mp-calc-min { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: ${TP.navy}; font-weight: 600; }
+  .mp-calc-min b { font-size: 28px; font-weight: 800; color: ${TP.blue}; letter-spacing: -0.02em; }
+  .mp-calc p { margin: 4px 0 0; font-size: 13px; color: var(--mp-muted); }
+  .mp-step { display: inline-flex; align-items: center; border: 1px solid ${TP.border}; border-radius: 12px; overflow: hidden; background: #FFFFFF; }
+  .mp-step button { width: 44px; height: 44px; border: none; background: #FFFFFF; color: ${TP.navy}; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .mp-step button:disabled { opacity: 0.35; cursor: default; }
+  .mp-step input { width: 64px; height: 44px; box-sizing: border-box; border: none; border-inline: 1px solid ${TP.border}; text-align: center; font: inherit; font-size: 16px; font-weight: 700; color: ${TP.navy}; -moz-appearance: textfield; appearance: textfield; }
+  .mp-step input::-webkit-outer-spin-button, .mp-step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .mp-switch { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: ${TP.navy}; cursor: pointer; min-height: 40px; }
+  .mp-switch input { width: 20px; height: 20px; accent-color: ${TP.blue}; flex-shrink: 0; }
   .mp-error { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #FDECEC; color: #9B2C2C; font-size: 14px; }
-  .mp-changed { font-size: 11px; font-weight: 700; color: #7A5410; background: #FFF4DC; border-radius: 999px; padding: 2px 7px; text-transform: none; letter-spacing: 0; }
+  .mp-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
 
   @media (max-width: 560px) {
-    .mp-two { grid-template-columns: minmax(0, 1fr); }
     .mp-card { padding: 14px; }
-    .mp-month strong { min-width: 110px; }
+    .mp-target { padding: 0; }
+    .mp-target-top, .mp-target-body { padding-inline: 14px; }
+    .mp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mp-facts .mp-fact:last-child { grid-column: 1 / -1; }
+    .mp-two { grid-template-columns: minmax(0, 1fr); }
+    .mp-sheet-back { align-items: flex-end; padding: 0; }
+    .mp-sheet { padding: 16px; max-height: 94vh; border-radius: 20px 20px 0 0; }
+    .mp-check-date { width: 78px; }
   }
 `;
 
-// ---------- the form's fields ⇄ a plan ----------
+// ---------- small pieces ----------
 
-const num = (v) => (v === "" || v == null ? NaN : Number(v));
-const int = (v) => { const n = num(v); return Number.isInteger(n) ? n : NaN; };
+const int = (v) => { const n = v === "" || v == null ? NaN : Number(v); return Number.isInteger(n) ? n : NaN; };
 
-// A position in the plan's mode → the form's fields for it.
+function NumberBox({ value, onChange, min, max, label, id }) {
+  return <input id={id} className="hz-input" type="number" inputMode="numeric" min={min} max={max} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />;
+}
+
+function Stepper({ value, onChange, min, max, label }) {
+  const n = int(value);
+  return (
+    <div className="mp-step">
+      <button type="button" aria-label="−" disabled={!(n > min)} onClick={() => onChange(String(Math.max(min, (n || min) - 1)))}><Minus size={18} aria-hidden="true" /></button>
+      <input type="number" inputMode="numeric" min={min} max={max} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" aria-label="+" disabled={n >= max} onClick={() => onChange(String(Math.min(max, (n || 0) + 1)))}><Plus size={18} aria-hidden="true" /></button>
+    </div>
+  );
+}
+
+// A position in the form's fields ⇄ a number in the target's mode.
 function posFields(mode, n, side) {
   if (!Number.isInteger(n)) return {};
   if (mode === "ayah") { const r = ayahRef(n); return { [`${side}Surah`]: r.surah, [`${side}Ayah`]: String(r.ayah) }; }
   if (mode === "line") { const p = pageLineOf(n); return { [`${side}Page`]: String(p.page), [`${side}Line`]: String(p.line) }; }
   return { [`${side}Page`]: String(n) };
 }
-// The form's fields → a position in `mode` (NaN when not filled in).
 function posOf(mode, f, side) {
   if (mode === "ayah") {
     const s = f[`${side}Surah`], a = int(f[`${side}Ayah`]);
@@ -133,55 +221,21 @@ function posOf(mode, f, side) {
   const l = int(f[`${side}Line`] || "1");
   return l >= 1 && l <= LINES_PER_PAGE ? lineOf(p, l) : NaN;
 }
+const EMPTY_POS = { fromSurah: null, fromAyah: "", toSurah: null, toAyah: "", fromPage: "", fromLine: "1", toPage: "", toLine: "15" };
 
-function formOf(plan, month, today) {
-  const h = plan?.newHifz;
-  const m = plan?.muraja;
-  const mode = h?.mode || "ayah";
-  return {
-    startDate: plan?.startDate || defaultStart(month, today),
-    restDays: plan ? [...(plan.restDays || [])] : [5],
-    newOn: plan ? !!h : true,
-    mode,
-    perDay: String(h?.perDay ?? 5),
-    fromSurah: null, fromAyah: "", toSurah: null, toAyah: "", fromPage: "", fromLine: "1", toPage: "", toLine: "15",
-    ...(h ? { ...posFields(mode, h.from, "from"), ...posFields(mode, h.to, "to") } : {}),
-    murOn: plan ? !!m : true,
-    murFrom: String(m?.fromPage ?? ""), murTo: String(m?.toPage ?? ""), murPer: String(m?.perDay ?? 2),
-    withYesterday: m ? !!m.withYesterday : true,
-  };
-}
-
-function planOfForm(f, old) {
-  const newHifz = f.newOn ? { mode: f.mode, perDay: int(f.perDay), from: posOf(f.mode, f, "from"), to: posOf(f.mode, f, "to") } : null;
-  const muraja = f.murOn ? { fromPage: int(f.murFrom), toPage: int(f.murTo), perDay: int(f.murPer), withYesterday: !!f.withYesterday } : null;
-  // Days changed by hand keep their changes, except a new lesson in another mode.
-  const days = {};
-  for (const [date, own] of Object.entries(old?.days || {})) {
-    const keep = { ...own };
-    if (!newHifz || old?.newHifz?.mode !== newHifz.mode) { delete keep.newFrom; delete keep.newTo; }
-    if (Object.keys(keep).length) days[date] = keep;
-  }
-  return { startDate: f.startDate, restDays: [...f.restDays].sort(), newHifz, muraja, days, done: old?.done || {} };
-}
-
-// ---------- pieces ----------
-
-function NumberBox({ value, onChange, min, max, label, id }) {
-  return <input id={id} className="hz-input" type="number" inputMode="numeric" min={min} max={max} aria-label={label} value={value}
-    onChange={(e) => onChange(e.target.value)} />;
-}
-
-// Where a portion starts or ends: surah and ayah, page and line, or page.
-function PosInput({ mode, f, set, side, label }) {
-  const { t } = usePortalLang();
+// Where a portion starts or ends, with the surah and ayah (or page) it is under it.
+function PosInput({ mode, f, set, side, label, edge }) {
+  const { t, q } = usePortalLang();
   const id = `mp-${side}`;
+  const n = posOf(mode, f, side);
+  const hint = Number.isInteger(n) ? describePosition(mode, n, edge).sub : "";
   return (
-    <div className="hz-field">
-      <label htmlFor={id}>{label}</label>
+    <div>
+      <label className="mp-label" htmlFor={id}>{label}</label>
       {mode === "ayah" && (
         <div className="mp-pos">
-          <SurahSelect id={id} value={f[`${side}Surah`]} onChange={(s) => set({ [`${side}Surah`]: s })} placeholder={t("Surah")} />
+          <SurahSelect id={id} value={f[`${side}Surah`]} placeholder={t("Surah")}
+            onChange={(s) => set({ [`${side}Surah`]: s, [`${side}Ayah`]: side === "to" ? String(SURAH_AYAH_COUNTS[s - 1]) : "1" })} />
           <NumberBox value={f[`${side}Ayah`]} onChange={(v) => set({ [`${side}Ayah`]: v })} min={1} max={f[`${side}Surah`] ? SURAH_AYAH_COUNTS[f[`${side}Surah`] - 1] : 286} label={`${label}: ${t("Ayah")}`} />
         </div>
       )}
@@ -193,12 +247,24 @@ function PosInput({ mode, f, set, side, label }) {
           </select>
         </div>
       )}
-      {mode === "page" && (
-        <div className="mp-pos mp-pos-one">
-          <NumberBox id={id} value={f[`${side}Page`]} onChange={(v) => set({ [`${side}Page`]: v })} min={1} max={TOTAL_PAGES} label={`${label}: ${t("Page")}`} />
-        </div>
-      )}
-      {mode !== "ayah" && <span className="mp-hint">{t("Page")} 1–{TOTAL_PAGES}{mode === "line" ? ` · ${t("Line")} 1–${LINES_PER_PAGE}` : ""}</span>}
+      {mode === "page" && <div className="mp-pos mp-pos-one"><NumberBox id={id} value={f[`${side}Page`]} onChange={(v) => set({ [`${side}Page`]: v })} min={1} max={TOTAL_PAGES} label={`${label}: ${t("Page")}`} /></div>}
+      <span className="mp-hint">{hint ? <b>{q(hint)}</b> : mode === "ayah" ? "" : `${t("Page")} 1–${TOTAL_PAGES}`}</span>
+    </div>
+  );
+}
+
+function Sheet({ title, Icon, onClose, onSubmit, children }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="mp-sheet-back" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form className="mp-sheet" role="dialog" aria-modal="true" aria-label={title} onSubmit={onSubmit}>
+        <h3><Icon size={20} aria-hidden="true" />{title}</h3>
+        {children}
+      </form>
     </div>
   );
 }
@@ -208,153 +274,198 @@ function Part({ Icon, label, main, sub, done, onTick, disabled, changed }) {
   const { t } = usePortalLang();
   return (
     <div className="mp-part">
-      <div className="mp-part-text">
-        <span className="mp-part-label"><Icon size={14} aria-hidden="true" />{label}{changed && <span className="mp-changed">{t("Changed")}</span>}</span>
+      <div className="mp-grow">
+        <span className="mp-part-label"><Icon size={13} aria-hidden="true" />{label}{changed && <span className="mp-changed">{t("Changed")}</span>}</span>
         {main.map((m, i) => <span key={i} className="mp-part-main">{m}</span>)}
         {sub && <span className="mp-part-sub">{sub}</span>}
       </div>
       <button type="button" className="mp-tick" aria-pressed={!!done} disabled={disabled} onClick={onTick}
         aria-label={`${label}: ${done ? t("Done") : t("Not done yet")}`} title={disabled ? t("You can tick a day once it comes.") : undefined}>
-        <Check size={22} strokeWidth={3} aria-hidden="true" />
+        <Check size={20} strokeWidth={3} aria-hidden="true" />
       </button>
     </div>
   );
 }
 
-// A day's targets in words.
-function useDayText(plan) {
-  const { t, q } = usePortalLang();
-  const mode = plan?.newHifz?.mode;
-  return useCallback((d) => {
-    const parts = [];
-    if (d.newPart) {
-      const p = describePortion(mode, d.newPart.from, d.newPart.to);
-      parts.push({ key: "new", Icon: BookOpenText, label: t("New Hifz"), main: [q(p.main)], sub: `${q(p.sub)} · ${d.newPart.amount} ${t(amountWord(mode, d.newPart.amount))}`, changed: d.newPart.changed });
-    }
-    if (d.muraja.length) {
-      const main = d.muraja.map((m) => (m.kind === "yesterday"
-        ? `${t("Yesterday's lesson")}: ${q(describePortion(m.mode, m.from, m.to).main)}`
-        : q(describePages(m.from, m.to))));
-      parts.push({ key: "muraja", Icon: RotateCw, label: t("Muraja'ah"), main, changed: d.muraja.some((m) => m.changed) });
-    }
-    return parts;
-  }, [mode, t, q]);
-}
+const murajaAmount = (t, n) => (n === 20 ? t("1 Juz") : n === 10 ? t("½ Juz") : `${n} ${t(amountWord("page", n))}`);
 
-// ---------- the plan form ----------
+// ---------- a target: form ----------
 
-function PlanForm({ month, plan, carried, today, onSave, onCancel }) {
-  const { t, date, month: monthName } = usePortalLang();
-  const [f, setF] = useState(() => formOf(plan || carried, month, today));
+function TargetForm({ plan, index, month, today, start: suggested, onSave, onClose }) {
+  const { t, q, date } = usePortalLang();
+  const targets = plan?.targets || [];
+  const old = index != null ? targets[index] : null;
+  const prev = targets[(index ?? targets.length) - 1];
+  const last = lastDayOf(month);
+  const minStart = prev ? addDay(prev.start, 1) : `${month}-01`;
+  const mode0 = old?.mode || suggested?.mode || "ayah";
+  const thisMonthToday = today.slice(0, 7) === month ? today : null;
+  // A new target starts the day after the one before it finishes (or today, if later).
+  const after = [suggested?.start, thisMonthToday].filter((d) => d && d >= minStart && d <= last).sort().pop();
+  const startDay = old?.start || (prev ? after || minStart : (plan?.startDate || defaultStart(month, today)));
+  const [f, setF] = useState(() => ({
+    mode: mode0,
+    ...EMPTY_POS,
+    ...(old ? { ...posFields(old.mode, old.from, "from"), ...posFields(old.mode, old.to, "to") } : suggested ? posFields(mode0, suggested.from, "from") : {}),
+    start: startDay,
+    by: old?.by || (addDay(startDay, 13) < last ? addDay(startDay, 13) : last),
+    perDay: old ? String(old.perDay) : "",
+    restDays: [...(plan?.restDays ?? [5])],
+  }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
-  const first = `${month}-01`;
-  const last = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate()).padStart(2, "0")}`;
+  // Counting another way keeps the same places (page 562 → Al-Mulk 1).
+  const setMode = (mode) => {
+    if (mode === f.mode) return;
+    const keep = {};
+    for (const [side, edge] of [["from", "start"], ["to", "end"]]) {
+      const n = posOf(f.mode, f, side);
+      if (Number.isInteger(n)) Object.assign(keep, posFields(mode, convertPosition(f.mode, n, mode, edge), side));
+    }
+    set({ mode, ...EMPTY_POS, ...keep, perDay: "" });
+  };
 
-  const draft = planOfForm(f, plan);
-  const draftError = (draft.newHifz && t(checkNewHifz(draft.newHifz))) || (draft.muraja && t(checkMuraja(draft.muraja))) || "";
-  const outlook = !draftError && draft.newHifz ? newHifzOutlook(draft, planDays(draft, month)) : null;
-  const mode = f.mode;
+  const draftPlan = { ...(plan || {}), startDate: plan?.startDate && plan.startDate < f.start ? plan.startDate : f.start, restDays: f.restDays };
+  const target = { mode: f.mode, from: posOf(f.mode, f, "from"), to: posOf(f.mode, f, "to"), start: f.start, by: f.by };
+  const placed = Number.isInteger(target.from) && Number.isInteger(target.to) && target.to >= target.from && !!f.start && !!f.by && f.by >= f.start;
+  const days = placed ? studyDates(draftPlan, f.start, f.by).length : 0;
+  const min = placed && days ? minPerDay(draftPlan, target) : null;
+  const perDay = f.perDay === "" && min ? min : int(f.perDay);
+  const total = placed ? target.to - target.from + 1 : 0;
+  const name = placed ? describeTarget(target) : null;
 
   const save = async (e) => {
     e.preventDefault();
-    if (!f.newOn && !f.murOn) { setError(t("Choose New Hifz, Muraja'ah or both.")); return; }
-    if (!f.startDate || f.startDate < first || f.startDate > last) { setError(t("Choose a start day in this month.")); return; }
-    if (draftError) { setError(draftError); return; }
+    const next = { ...target, perDay };
+    const problem = checkTarget(next);
+    if (problem) { setError(t(problem)); return; }
+    if (f.start < minStart || f.start > last || f.by > last) { setError(t("Choose days in this month, after the target before it starts.")); return; }
+    if (!days) { setError(t("There are no study days between these two days.")); return; }
+    if (perDay < min) { setError(t("To finish on time, memorise at least {n} {unit} a day.", { n: min, unit: t(amountWord(f.mode, min)) })); return; }
     setBusy(true);
-    setError("");
-    try { await onSave(draft); } catch { setError(t("Couldn't save. Check your internet and try again.")); setBusy(false); }
+    try { await onSave(next, f.restDays, draftPlan.startDate); }
+    catch { setError(t("Couldn't save. Check your internet and try again.")); setBusy(false); }
   };
 
   return (
-    <form className="mp-card mp-form" onSubmit={save} aria-label={t("Plan for {month}", { month: monthName(month) })}>
-      <div className="mp-top" style={{ marginBottom: 14 }}>
-        <h2><CalendarDays size={22} aria-hidden="true" />{t("Plan for {month}", { month: monthName(month) })}</h2>
-      </div>
-      {carried && !plan && <p className="mp-hint" style={{ marginTop: -6, marginBottom: 14 }}>{t("Carried on from where last month's plan ends. Change anything you like.")}</p>}
-
-      <div className="mp-section">
-        <label className="mp-switch"><input type="checkbox" checked={f.newOn} onChange={(e) => set({ newOn: e.target.checked })} /><BookOpenText size={18} aria-hidden="true" />{t("Memorise new each day")}</label>
-        {f.newOn && <>
-          <div className="hz-field">
-            <span>{t("Count it by")}</span>
-            <div className="mp-chips" role="group" aria-label={t("Count it by")}>
-              {MODES.map(([key, label]) => <button key={key} type="button" className="mp-chip" aria-pressed={mode === key} onClick={() => set({ mode: key, perDay: String(key === "page" ? 1 : key === "line" ? 5 : 5) })}>{t(label)}</button>)}
-            </div>
-          </div>
-          <div className="mp-two">
-            <PosInput mode={mode} f={f} set={set} side="from" label={t("Start from")} />
-            <PosInput mode={mode} f={f} set={set} side="to" label={t("Finish at")} />
-          </div>
-          <div className="hz-field">
-            <label htmlFor="mp-per">{t("How much each day")}</label>
-            <div className="mp-per">
-              <NumberBox id="mp-per" value={f.perDay} onChange={(v) => set({ perDay: v })} min={1} max={MAX_PER_DAY[mode]} />
-              <span>{t(amountWord(mode, int(f.perDay)))}</span>
-            </div>
-          </div>
-          {outlook && (
-            <p className="mp-outlook">
-              {outlook.reached ? t("You'll reach the finish on {date}, in sha Allah.", { date: date(outlook.finishDay, "wdm") })
-                : t("This month covers {n} study days. {left} {unit} will be left for next month.", { n: outlook.days, left: outlook.left, unit: t(amountWord(mode, outlook.left)) })}
-            </p>
-          )}
-        </>}
-      </div>
-
-      <div className="mp-section">
-        <label className="mp-switch"><input type="checkbox" checked={f.murOn} onChange={(e) => set({ murOn: e.target.checked })} /><RotateCw size={18} aria-hidden="true" />{t("Muraja'ah each day")}</label>
-        {f.murOn && <>
-          <div className="mp-two">
-            <div className="hz-field"><label htmlFor="mp-mur-from">{t("Revise from page")}</label><NumberBox id="mp-mur-from" value={f.murFrom} onChange={(v) => set({ murFrom: v })} min={1} max={TOTAL_PAGES} /></div>
-            <div className="hz-field"><label htmlFor="mp-mur-to">{t("To page")}</label><NumberBox id="mp-mur-to" value={f.murTo} onChange={(v) => set({ murTo: v })} min={1} max={TOTAL_PAGES} /></div>
-          </div>
-          <div className="hz-field">
-            <label htmlFor="mp-mur-per">{t("Pages each day")}</label>
-            <div className="mp-per"><NumberBox id="mp-mur-per" value={f.murPer} onChange={(v) => set({ murPer: v })} min={1} max={40} /><span>{t("pages")}</span></div>
-          </div>
-          <p className="mp-hint">{t("Each day carries on from the day before, and starts again from the first page when it reaches the last.")}</p>
-          <label className="mp-switch" style={{ marginTop: 8 }}><input type="checkbox" checked={f.withYesterday} onChange={(e) => set({ withYesterday: e.target.checked })} />{t("Also revise yesterday's lesson")}</label>
-        </>}
-      </div>
-
-      <div className="mp-section">
-        <div className="mp-two">
-          <div className="hz-field" style={{ marginTop: 0 }}>
-            <label htmlFor="mp-start">{t("Start the plan on")}</label>
-            <input id="mp-start" className="hz-input" type="date" min={first} max={last} value={f.startDate} onChange={(e) => set({ startDate: e.target.value })} />
-          </div>
-        </div>
-        <div className="hz-field">
-          <span>{t("Rest days (nothing planned)")}</span>
-          <div className="mp-chips" role="group" aria-label={t("Rest days (nothing planned)")}>
-            {WEEK.map(([n, name]) => (
-              <button key={n} type="button" className="mp-chip" aria-pressed={f.restDays.includes(n)}
-                onClick={() => set({ restDays: f.restDays.includes(n) ? f.restDays.filter((x) => x !== n) : [...f.restDays, n] })}>{t(name)}</button>
-            ))}
-          </div>
+    <Sheet title={old ? t("Change target") : t("New target")} Icon={Target} onClose={onClose} onSubmit={save}>
+      <div className="mp-group">
+        <span className="mp-label">{t("Count it by")}</span>
+        <div className="mp-seg" role="group" aria-label={t("Count it by")}>
+          <button type="button" aria-pressed={f.mode === "ayah"} onClick={() => setMode("ayah")}>{t("Ayah")}</button>
+          <button type="button" aria-pressed={f.mode === "line"} onClick={() => setMode("line")}>{t("Line")}</button>
+          <button type="button" aria-pressed={f.mode === "page"} onClick={() => setMode("page")}>{t("Page")}</button>
         </div>
       </div>
+      <div className="mp-group mp-two">
+        <PosInput mode={f.mode} f={f} set={set} side="from" edge="start" label={t("Start from")} />
+        <PosInput mode={f.mode} f={f} set={set} side="to" edge="end" label={t("My target")} />
+      </div>
+      <div className="mp-group mp-two">
+        <div>
+          <label className="mp-label" htmlFor="mp-start">{t("Start on")}</label>
+          <input id="mp-start" className="hz-input" type="date" min={minStart} max={last} value={f.start} onChange={(e) => set({ start: e.target.value })} />
+        </div>
+        <div>
+          <label className="mp-label" htmlFor="mp-by">{t("Finish by")}</label>
+          <input id="mp-by" className="hz-input" type="date" min={f.start} max={last} value={f.by} onChange={(e) => set({ by: e.target.value })} />
+        </div>
+      </div>
+      <div className="mp-group">
+        <span className="mp-label">{t("Rest days (nothing planned)")}</span>
+        <div className="mp-chips" role="group" aria-label={t("Rest days (nothing planned)")}>
+          {WEEK.map(([n, wd]) => (
+            <button key={n} type="button" className="mp-chip" aria-pressed={f.restDays.includes(n)}
+              onClick={() => set({ restDays: f.restDays.includes(n) ? f.restDays.filter((x) => x !== n) : [...f.restDays, n] })}>{t(wd)}</button>
+          ))}
+        </div>
+      </div>
+
+      {placed && days > 0 && (
+        <div className="mp-calc" aria-live="polite">
+          <div className="mp-calc-min"><span>{t("Memorise at least")}</span><b dir="ltr">{min}</b><span>{t(amountWord(f.mode, min))} {t("a day")}</span></div>
+          <p>{q(name.main)} · {q(name.sub)}</p>
+          <p>{t("{total} {unit} in {days} study days, from {start} to {by}.", { total, unit: t(amountWord(f.mode, total)), days, start: date(f.start, "wdm"), by: date(f.by, "wdm") })}</p>
+          <div className="mp-group" style={{ marginTop: 14 }}>
+            <span className="mp-label">{t("I'll memorise each day")}</span>
+            <div className="mp-row"><Stepper value={f.perDay === "" ? String(min) : f.perDay} onChange={(v) => set({ perDay: v })} min={min} max={MAX_PER_DAY[f.mode]} label={t("I'll memorise each day")} /><span>{t(amountWord(f.mode, perDay || 0))}</span></div>
+            {perDay > min && <span className="mp-hint">{t("More than you need: you'll finish early, in sha Allah.")}</span>}
+          </div>
+        </div>
+      )}
+      {placed && days === 0 && <div className="mp-error">{t("There are no study days between these two days.")}</div>}
+      {Number.isInteger(target.from) && Number.isInteger(target.to) && target.to < target.from && <div className="mp-error">{t("The target must come after the start.")}</div>}
 
       {error && <div className="mp-error" role="alert">{error}</div>}
       <div className="mp-actions">
-        <button type="submit" className="hz-btn hz-btn-primary" disabled={busy}>{busy ? t("Saving…") : t("Save plan")}</button>
-        <button type="button" className="hz-btn hz-btn-outline" onClick={onCancel} disabled={busy}>{t("Cancel")}</button>
+        <button type="submit" className="hz-btn hz-btn-primary" disabled={busy}>{busy ? t("Saving…") : t("Save target")}</button>
+        <button type="button" className="hz-btn hz-btn-outline" onClick={onClose} disabled={busy}>{t("Cancel")}</button>
       </div>
-    </form>
+    </Sheet>
+  );
+}
+
+// ---------- Muraja'ah: form ----------
+
+function MurajaForm({ plan, onSave, onClose }) {
+  const { t, q } = usePortalLang();
+  const m = plan.muraja;
+  const [f, setF] = useState({ from: String(m?.fromPage ?? ""), to: String(m?.toPage ?? ""), per: m?.perDay ?? 2, withYesterday: m ? !!m.withYesterday : true });
+  const [error, setError] = useState("");
+  const set = (patch) => setF((x) => ({ ...x, ...patch }));
+  const from = int(f.from), to = int(f.to);
+  const pagesOk = from >= 1 && to <= TOTAL_PAGES && to >= from;
+  const save = async (e) => {
+    e.preventDefault();
+    const next = { fromPage: from, toPage: to, perDay: f.per, withYesterday: f.withYesterday };
+    const problem = checkMuraja(next);
+    if (problem) { setError(t(problem)); return; }
+    try { await onSave(next); } catch { setError(t("Couldn't save. Check your internet and try again.")); }
+  };
+  return (
+    <Sheet title={t("My Muraja'ah")} Icon={RotateCw} onClose={onClose} onSubmit={save}>
+      <div className="mp-group">
+        <span className="mp-label">{t("How much each day")}</span>
+        <div className="mp-chips" role="group" aria-label={t("How much each day")}>
+          {MURAJA_AMOUNTS.map((n) => <button key={n} type="button" className="mp-chip" aria-pressed={f.per === n} onClick={() => set({ per: n })}>{murajaAmount(t, n)}</button>)}
+        </div>
+      </div>
+      <div className="mp-group mp-two">
+        <div>
+          <label className="mp-label" htmlFor="mp-mur-from">{t("Revise from page")}</label>
+          <NumberBox id="mp-mur-from" value={f.from} onChange={(v) => set({ from: v })} min={1} max={TOTAL_PAGES} />
+          <span className="mp-hint">{from >= 1 && from <= TOTAL_PAGES ? <b>{q(describePosition("page", from, "start").sub)}</b> : ""}</span>
+        </div>
+        <div>
+          <label className="mp-label" htmlFor="mp-mur-to">{t("To page")}</label>
+          <NumberBox id="mp-mur-to" value={f.to} onChange={(v) => set({ to: v })} min={1} max={TOTAL_PAGES} />
+          <span className="mp-hint">{to >= 1 && to <= TOTAL_PAGES ? <b>{q(describePosition("page", to, "end").sub)}</b> : ""}</span>
+        </div>
+      </div>
+      {pagesOk && <p className="mp-hint">{t("{n} pages, {per} a day: you go round them every {days} study days.", { n: to - from + 1, per: murajaAmount(t, f.per), days: Math.ceil((to - from + 1) / f.per) })}</p>}
+      <div className="mp-group">
+        <label className="mp-switch"><input type="checkbox" checked={f.withYesterday} onChange={(e) => set({ withYesterday: e.target.checked })} />{t("Also revise yesterday's lesson")}</label>
+      </div>
+      {error && <div className="mp-error" role="alert">{error}</div>}
+      <div className="mp-actions">
+        <button type="submit" className="hz-btn hz-btn-primary">{t("Save Muraja'ah")}</button>
+        {m && <button type="button" className="hz-btn hz-btn-outline" onClick={() => onSave(null)}>{t("No Muraja'ah")}</button>}
+        <button type="button" className="hz-btn hz-btn-ghost" onClick={onClose}>{t("Cancel")}</button>
+      </div>
+    </Sheet>
   );
 }
 
 // ---------- changing one day ----------
 
-function DayForm({ plan, day, onSave, onCancel }) {
+function DayForm({ plan, day, mode, onSave, onClose }) {
   const { t, date } = usePortalLang();
-  const mode = plan.newHifz?.mode;
   const own = day.own || {};
   const [rest, setRest] = useState(day.isRest);
   const [f, setF] = useState(() => ({
-    ...(mode && day.newPart ? { ...posFields(mode, day.newPart.from, "from"), ...posFields(mode, day.newPart.to, "to") } : { fromSurah: null, fromAyah: "", toSurah: null, toAyah: "", fromPage: "", fromLine: "1", toPage: "", toLine: "15" }),
+    ...EMPTY_POS,
+    ...(mode && day.newPart ? { ...posFields(mode, day.newPart.from, "from"), ...posFields(mode, day.newPart.to, "to") } : {}),
     murFrom: String(day.muraja.find((m) => m.kind === "pages")?.from ?? ""),
     murTo: String([...day.muraja].reverse().find((m) => m.kind === "pages")?.to ?? ""),
   }));
@@ -368,9 +479,9 @@ function DayForm({ plan, day, onSave, onCancel }) {
     if (rest !== restByWeek) next.rest = rest;
     if (!rest && mode) {
       const a = posOf(mode, f, "from"), b = posOf(mode, f, "to");
-      const any = (mode === "ayah" ? f.fromSurah || f.toSurah : f.fromPage || f.toPage);
+      const any = mode === "ayah" ? f.fromSurah || f.toSurah : f.fromPage || f.toPage;
       if (any) {
-        if (!Number.isInteger(a) || !Number.isInteger(b) || b < a) { setError(t("Choose where to start and where to finish.")); return; }
+        if (!Number.isInteger(a) || !Number.isInteger(b) || b < a) { setError(t("Choose where to start and your target.")); return; }
         if (!day.newPart || a !== day.newPart.from || b !== day.newPart.to || own.newFrom != null) { next.newFrom = a; next.newTo = b; }
       }
     }
@@ -385,36 +496,125 @@ function DayForm({ plan, day, onSave, onCancel }) {
   };
 
   return (
-    <div className="hz-modal-back" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
-      <form className="hz-modal mp-form" role="dialog" aria-modal="true" aria-label={t("Change this day")} onSubmit={save} style={{ maxHeight: "90vh", overflowY: "auto" }}>
-        <h3><PenLine size={18} aria-hidden="true" />{t("Change this day")} · {date(day.date, "wdm")}</h3>
-        <label className="mp-switch" style={{ marginTop: 10 }}><input type="checkbox" checked={rest} onChange={(e) => setRest(e.target.checked)} /><Coffee size={18} aria-hidden="true" />{t("Make it a rest day")}</label>
-        {!rest && mode && (
-          <div className="mp-section">
-            <h3><BookOpenText size={18} aria-hidden="true" />{t("New Hifz")}</h3>
-            <PosInput mode={mode} f={f} set={set} side="from" label={t("Start from")} />
-            <PosInput mode={mode} f={f} set={set} side="to" label={t("Finish at")} />
-            <p className="mp-hint">{t("The days after this one carry on from where it ends.")}</p>
+    <Sheet title={`${t("Change this day")} · ${date(day.date, "wdm")}`} Icon={PenLine} onClose={onClose} onSubmit={save}>
+      <div className="mp-group"><label className="mp-switch"><input type="checkbox" checked={rest} onChange={(e) => setRest(e.target.checked)} /><Coffee size={18} aria-hidden="true" />{t("Make it a rest day")}</label></div>
+      {!rest && mode && (
+        <div className="mp-group">
+          <span className="mp-label">{t("New Hifz")}</span>
+          <div className="mp-two">
+            <PosInput mode={mode} f={f} set={set} side="from" edge="start" label={t("Start from")} />
+            <PosInput mode={mode} f={f} set={set} side="to" edge="end" label={t("Up to")} />
           </div>
-        )}
-        {!rest && (
-          <div className="mp-section">
-            <h3><RotateCw size={18} aria-hidden="true" />{t("Muraja'ah")}</h3>
-            <div className="mp-two">
-              <div className="hz-field"><label htmlFor="mp-day-mur-from">{t("Revise from page")}</label><NumberBox id="mp-day-mur-from" value={f.murFrom} onChange={(v) => set({ murFrom: v })} min={1} max={TOTAL_PAGES} /></div>
-              <div className="hz-field"><label htmlFor="mp-day-mur-to">{t("To page")}</label><NumberBox id="mp-day-mur-to" value={f.murTo} onChange={(v) => set({ murTo: v })} min={1} max={TOTAL_PAGES} /></div>
-            </div>
-          </div>
-        )}
-        {error && <div className="mp-error" role="alert">{error}</div>}
-        <div className="mp-actions">
-          <button type="submit" className="hz-btn hz-btn-primary">{t("Save day")}</button>
-          {(day.own && Object.keys(day.own).length > 0) && <button type="button" className="hz-btn hz-btn-outline" onClick={() => onSave(null)}>{t("Use the plan for this day")}</button>}
-          <button type="button" className="hz-btn hz-btn-ghost" onClick={onCancel}>{t("Cancel")}</button>
+          <span className="mp-hint">{t("The days after this one carry on from where it ends.")}</span>
         </div>
-      </form>
-    </div>
+      )}
+      {!rest && (
+        <div className="mp-group">
+          <span className="mp-label">{t("Muraja'ah")}</span>
+          <div className="mp-two">
+            <div><label className="mp-label" htmlFor="mp-day-mur-from">{t("Revise from page")}</label><NumberBox id="mp-day-mur-from" value={f.murFrom} onChange={(v) => set({ murFrom: v })} min={1} max={TOTAL_PAGES} /></div>
+            <div><label className="mp-label" htmlFor="mp-day-mur-to">{t("To page")}</label><NumberBox id="mp-day-mur-to" value={f.murTo} onChange={(v) => set({ murTo: v })} min={1} max={TOTAL_PAGES} /></div>
+          </div>
+        </div>
+      )}
+      {error && <div className="mp-error" role="alert">{error}</div>}
+      <div className="mp-actions">
+        <button type="submit" className="hz-btn hz-btn-primary">{t("Save day")}</button>
+        {Object.keys(own).length > 0 && <button type="button" className="hz-btn hz-btn-outline" onClick={() => onSave(null)}>{t("Use the plan for this day")}</button>}
+        <button type="button" className="hz-btn hz-btn-ghost" onClick={onClose}>{t("Cancel")}</button>
+      </div>
+    </Sheet>
   );
+}
+
+// ---------- a target: the mini tracker ----------
+
+function StatusPill({ status }) {
+  const { t } = usePortalLang();
+  const text = status === "reached" ? t("Reached") : status === "on-track" ? t("On track") : status === "behind" ? t("Behind") : status === "late" ? t("Past the finish day") : t("No finish day");
+  return <span className={`mp-pill mp-pill-${status}`}>{status === "reached" && <Check size={13} strokeWidth={3} aria-hidden="true" />}{text}</span>;
+}
+
+function TargetCard({ plan, index, days, today, onEdit, onDelete }) {
+  const { t, q, date } = usePortalLang();
+  const tg = plan.targets[index];
+  const p = targetProgress(plan, days, index, today);
+  const name = describeTarget(tg);
+  const unit = (n) => t(amountWord(tg.mode, n));
+  const label = t("Target {n}", { n: index + 1 });
+  return (
+    <section className={`mp-card mp-target ${p.reached ? "mp-target-reached" : ""}`} aria-label={`${label}: ${q(name.main)}`}>
+      <div className="mp-target-top">
+        <div className="mp-row">
+          <span className="mp-kicker mp-grow" style={{ margin: 0 }}><Target size={13} aria-hidden="true" style={{ verticalAlign: "-2px" }} /> {label}</span>
+          <StatusPill status={p.status} />
+        </div>
+        <p className="mp-target-name">{q(name.main)}</p>
+        <p className="mp-target-sub">{q(name.sub)}</p>
+      </div>
+      <div className="mp-target-body">
+        <div className="mp-facts">
+          <div className="mp-fact"><span>{t("Finish by")}</span><b>{tg.by ? date(tg.by, "wdm") : "—"}</b></div>
+          <div className="mp-fact"><span>{t("Each day")}</span><b>{tg.perDay} {unit(tg.perDay)}</b></div>
+          <div className="mp-fact"><span>{t("Study days left")}</span><b>{p.reached || p.daysLeft == null ? "—" : p.daysLeft}</b></div>
+        </div>
+        <div className="mp-progress">
+          <div className="mp-progress-head"><span><b dir="ltr">{p.done} / {p.total}</b> {unit(p.total)}</span><b>{p.percent}%</b></div>
+          <div className="mp-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent}><div style={{ width: `${p.percent}%` }} /></div>
+        </div>
+        {p.status === "behind" && <div className="mp-alert mp-alert-behind">{t("A little behind. Memorise {n} {unit} a day from now to finish on time.", { n: p.needNow, unit: unit(p.needNow) })}</div>}
+        {p.status === "late" && <div className="mp-alert mp-alert-late">{t("The finish day has passed. {n} {unit} still to go: change the target to set a new day.", { n: p.left, unit: unit(p.left) })}</div>}
+        {p.reached && <div className="mp-alert mp-alert-reached">{t("Target reached. MashaAllah! Set your next target below.")}</div>}
+        {!p.reached && p.checkpoints.length > 0 && (
+          <>
+            <p className="mp-kicker" style={{ marginTop: 16 }}>{t("Where you'll be")}</p>
+            <ol className="mp-checks">
+              {p.checkpoints.map((c) => {
+                const at = describePosition(tg.mode, c.upTo, "end");
+                return (
+                  <li key={c.date} className={`mp-check ${c.ticked ? "mp-check-ticked" : ""} ${c.finish ? "mp-check-finish" : ""}`}>
+                    <span className="mp-dot" aria-hidden="true">{c.ticked ? <Check size={14} strokeWidth={3} /> : c.finish ? <Flag size={12} /> : null}</span>
+                    <span className="mp-check-date">{date(c.date, "wdm")}</span>
+                    <span className="mp-check-what">
+                      {t("Up to {place}", { place: q(at.main) })}
+                      <small>{q(at.sub)}{c.finish ? ` · ${t("Target")}` : ""}{c.ticked ? ` · ${t("Done")}` : ""}</small>
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+            {p.plannedEnd != null && p.plannedEnd < tg.to && <p className="mp-muted" style={{ margin: "8px 0 0" }}>{t("This month ends before the target. {n} {unit} will be left.", { n: tg.to - p.plannedEnd, unit: unit(tg.to - p.plannedEnd) })}</p>}
+          </>
+        )}
+        <div className="mp-target-foot">
+          <button type="button" className="mp-link" onClick={onEdit}><PenLine size={15} aria-hidden="true" />{t("Change target")}</button>
+          <span className="mp-grow" />
+          <button type="button" className="mp-link mp-link-danger" onClick={onDelete}><Trash2 size={15} aria-hidden="true" />{t("Remove")}</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// A day's targets in words.
+function useDayText() {
+  const { t, q } = usePortalLang();
+  return useCallback((d) => {
+    const parts = [];
+    if (d.newPart) {
+      const p = describePortion(d.newPart.mode, d.newPart.from, d.newPart.to);
+      parts.push({ key: "new", Icon: BookOpenText, label: t("New Hifz"), main: [q(p.main)], sub: `${q(p.sub)} · ${d.newPart.amount} ${t(amountWord(d.newPart.mode, d.newPart.amount))}`, changed: d.newPart.changed });
+    }
+    if (d.muraja.length) {
+      const main = [], sub = [];
+      for (const m of d.muraja) {
+        if (m.kind === "yesterday") main.push(`${t("Yesterday's lesson")}: ${q(describePortion(m.mode, m.from, m.to).main)}`);
+        else { const r = describeMuraja(m.from, m.to); main.push(q(r.main)); sub.push(q(r.sub)); }
+      }
+      parts.push({ key: "muraja", Icon: RotateCw, label: t("Muraja'ah"), main, sub: sub.join(" · "), changed: d.muraja.some((m) => m.changed) });
+    }
+    return parts;
+  }, [t, q]);
 }
 
 // ---------- the page ----------
@@ -425,16 +625,16 @@ export default function MyHifzPlan({ repo }) {
   const [month, setMonth] = useState(maldivesMonth);
   const [plan, setPlan] = useState(undefined); // undefined while loading
   const [carried, setCarried] = useState(null);
-  const [editing, setEditing] = useState(false);
-  const [editDay, setEditDay] = useState(null);
+  const [sheet, setSheet] = useState(null); // { kind: "target", index, start } | { kind: "muraja" } | { kind: "day", day }
+  const [showEarlier, setShowEarlier] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
-    setPlan(undefined); setEditing(false); setCarried(null); setError("");
+    setPlan(undefined); setSheet(null); setCarried(null); setError(""); setShowEarlier(false);
     (async () => {
       try {
-        const p = await repo.load(month);
+        const p = normalizePlan(await repo.load(month));
         if (!live) return;
         setPlan(p || null);
         if (!p) {
@@ -451,8 +651,8 @@ export default function MyHifzPlan({ repo }) {
 
   const days = useMemo(() => (plan ? planDays(plan, month) : []), [plan, month]);
   const stats = useMemo(() => planStats(days, today), [days, today]);
-  const outlook = useMemo(() => (plan ? newHifzOutlook(plan, days) : null), [plan, days]);
-  const dayText = useDayText(plan);
+  const dayText = useDayText();
+  const closeSheet = useCallback(() => setSheet(null), []);
 
   // Saves a change; shown at once, put back if it couldn't be saved.
   const change = async (next) => {
@@ -462,6 +662,9 @@ export default function MyHifzPlan({ repo }) {
     try { await repo.save(month, next); }
     catch { setPlan(before); setError(t("Couldn't save. Check your internet and try again.")); }
   };
+  // Saves from a form: the form shows the error if it couldn't be saved.
+  const saveNow = async (next) => { await repo.save(month, next); setPlan(next); setSheet(null); };
+
   const tick = (d, part) => {
     const was = plan.done?.[d.date] || {};
     const now = { ...was, [part]: !was[part] };
@@ -469,49 +672,62 @@ export default function MyHifzPlan({ repo }) {
     if (now.new || now.muraja) done[d.date] = now; else delete done[d.date];
     change({ ...plan, done });
   };
+  const saveTarget = async (index, target, restDays, startDate) => {
+    const base = plan || { startDate, restDays, targets: [], muraja: carried?.muraja || null, days: {}, done: {} };
+    const targets = [...base.targets];
+    const old = index != null ? targets[index] : null;
+    if (index != null) targets[index] = target; else targets.push(target);
+    targets.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+    // A target counted another way: its days' own new lessons no longer fit.
+    const ownDays = { ...(base.days || {}) };
+    if (old && old.mode !== target.mode) {
+      for (const [d, own] of Object.entries(ownDays)) {
+        if (d < old.start || own.newFrom == null) continue;
+        const rest = { ...own };
+        delete rest.newFrom; delete rest.newTo;
+        if (Object.keys(rest).length) ownDays[d] = rest; else delete ownDays[d];
+      }
+    }
+    await saveNow({ ...base, startDate: base.startDate && base.startDate < startDate ? base.startDate : startDate, restDays: [...restDays].sort(), targets, days: ownDays });
+  };
+  const removeTarget = async (index) => {
+    if (!(await confirmDialog({ title: t("Remove this target?"), message: t("Its days will be taken off your plan."), confirmLabel: t("Remove") }))) return;
+    change({ ...plan, targets: plan.targets.filter((_, i) => i !== index) });
+  };
   const saveDay = async (d, own) => {
-    const daysOwn = { ...(plan.days || {}) };
-    if (own) daysOwn[d.date] = own; else delete daysOwn[d.date];
-    setEditDay(null);
-    await change({ ...plan, days: daysOwn });
+    const ownDays = { ...(plan.days || {}) };
+    if (own) ownDays[d.date] = own; else delete ownDays[d.date];
+    setSheet(null);
+    await change({ ...plan, days: ownDays });
   };
-  const savePlan = async (next) => {
-    await repo.save(month, next);
-    setPlan(next);
-    setEditing(false);
-  };
-  const remove = async () => {
+  const removePlan = async () => {
     if (!(await confirmDialog({ title: t("Delete this month's plan?"), message: t("Your plan and ticks for {month} will be removed.", { month: monthName(month) }), confirmLabel: t("Delete") }))) return;
     try { await repo.save(month, null); setPlan(null); setCarried(null); }
     catch { setError(t("Couldn't save. Check your internet and try again.")); }
   };
 
-  const monthBar = (
-    <div className="mp-month">
-      <button type="button" className="mp-icon-btn" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label={t("Previous month")}><ChevronLeft size={18} aria-hidden="true" /></button>
-      <strong aria-live="polite">{monthName(month)}</strong>
-      <button type="button" className="mp-icon-btn" onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label={t("Next month")}><ChevronRight size={18} aria-hidden="true" /></button>
-    </div>
-  );
   const head = (
-    <div className="mp-top">
-      <h2><CalendarDays size={22} aria-hidden="true" />{t("My Hifz Plan")}</h2>
-      {monthBar}
+    <div className="mp-row" style={{ flexWrap: "wrap" }}>
+      <h2 className="mp-title mp-grow"><CalendarDays size={22} aria-hidden="true" />{t("My Hifz Plan")}</h2>
+      <div className="mp-month">
+        <button type="button" className="mp-icon" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label={t("Previous month")}><ChevronLeft className="mp-flip" size={18} aria-hidden="true" /></button>
+        <strong aria-live="polite">{monthName(month)}</strong>
+        <button type="button" className="mp-icon" onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label={t("Next month")}><ChevronRight className="mp-flip" size={18} aria-hidden="true" /></button>
+      </div>
     </div>
   );
-  const privateNote = <p className="mp-private"><Lock size={14} aria-hidden="true" />{t("Your own plan. Only you can see it.")}</p>;
+  const privateNote = <p className="mp-muted mp-private"><Lock size={13} aria-hidden="true" />{t("Your own plan. Only you can see it.")}</p>;
+  const activeMode = (d) => [...(plan?.targets || [])].reverse().find((x) => (x.start || plan.startDate) <= d)?.mode;
+  const sheets = sheet && (
+    sheet.kind === "target" ? <TargetForm plan={plan || carried} index={sheet.index} month={month} today={today} start={sheet.start} onSave={(tg, rd, sd) => saveTarget(sheet.index, tg, rd, sd)} onClose={closeSheet} />
+    : sheet.kind === "muraja" ? <MurajaForm plan={plan} onSave={(m) => saveNow({ ...plan, muraja: m })} onClose={closeSheet} />
+    : <DayForm plan={plan} day={sheet.day} mode={sheet.day.newPart?.mode || activeMode(sheet.day.date)} onSave={(own) => saveDay(sheet.day, own)} onClose={closeSheet} />
+  );
 
-  if (plan === undefined) return <div className="mp"><style>{CSS}</style><section className="mp-card">{head}<p className="mp-none" style={{ marginTop: 12 }}>{t("Loading…")}</p></section></div>;
-
-  if (editing) {
-    return (
-      <div className="mp"><style>{CSS}</style>
-        <PlanForm month={month} plan={plan} carried={carried} today={today} onSave={savePlan} onCancel={() => setEditing(false)} />
-      </div>
-    );
-  }
+  if (plan === undefined) return <div className="mp"><style>{CSS}</style><section className="mp-card">{head}<p className="mp-muted" style={{ marginTop: 12 }}>{t("Loading…")}</p></section></div>;
 
   if (!plan) {
+    const carriedTarget = carried?.targets?.[0];
     return (
       <div className="mp"><style>{CSS}</style>
         <section className="mp-card">
@@ -519,22 +735,25 @@ export default function MyHifzPlan({ repo }) {
           {privateNote}
           {error && <div className="mp-error" role="alert">{error}</div>}
           <div className="mp-empty">
-            <span className="mp-empty-icon" aria-hidden="true"><CalendarDays size={30} /></span>
-            <h3>{t("Plan your month")}</h3>
-            <p>{t("Choose how much to memorise each day and your Muraja'ah. Then tick each day's targets when you finish them.")}</p>
-            <button type="button" className="hz-btn hz-btn-primary" onClick={() => setEditing(true)}><Sparkles size={18} aria-hidden="true" />{t("Make my plan")}</button>
+            <span className="mp-empty-icon" aria-hidden="true"><Target size={30} /></span>
+            <h3>{t("Set a short target")}</h3>
+            <p>{t("Choose where to start, your target and the day to reach it. We'll tell you the least to memorise each day, and you tick it off as you go.")}</p>
+            <button type="button" className="hz-btn hz-btn-primary" onClick={() => setSheet({ kind: "target", index: null, start: carriedTarget ? { mode: carriedTarget.mode, from: carriedTarget.from } : null })}><Plus size={18} aria-hidden="true" />{t("Set my target")}</button>
+            {carriedTarget && <p className="mp-muted" style={{ marginTop: 12 }}>{t("It carries on from where last month's plan ends.")}</p>}
           </div>
         </section>
+        {sheets}
       </div>
     );
   }
 
-  const h = plan.newHifz;
   const m = plan.muraja;
   const todayDay = days.find((d) => d.date === today);
   const shown = days.filter((d) => d.state !== "before");
-  const pct = stats.studyDays ? Math.round((stats.finished / stats.studyDays) * 100) : 0;
-
+  const earlier = shown.filter((d) => d.date < today);
+  const earlierStudy = earlier.filter((d) => d.state === "study" && dayParts(d).length);
+  const list = showEarlier ? shown : shown.filter((d) => d.date >= today);
+  const hasTargets = plan.targets.length > 0;
   const partsOf = (d) => dayText(d).map(({ key, ...p }) => (
     <Part key={key} {...p} done={d.done[key]} disabled={d.date > today} onTick={() => tick(d, key)} />
   ));
@@ -544,72 +763,77 @@ export default function MyHifzPlan({ repo }) {
       <section className="mp-card" aria-label={t("My Hifz Plan")}>
         {head}
         {privateNote}
-        <div className="mp-sum">
-          {h && <div><span>{t("New Hifz")}</span><strong>{h.perDay} {t(amountWord(h.mode, h.perDay))} · {t("each day")}</strong>
-            <span>{q(describePosition(h.mode, h.from))} → {q(describePosition(h.mode, h.to))}</span></div>}
-          {m && <div><span>{t("Muraja'ah")}</span><strong>{m.perDay} {t(amountWord("page", m.perDay))} · {t("each day")}</strong><span>{q(describePages(m.fromPage, m.toPage))}</span></div>}
-          <div><span>{t("Days done")}</span><strong>{t("{done} of {total}", { done: stats.finished, total: stats.studyDays })}</strong>
-            <span><Flame size={12} aria-hidden="true" style={{ color: "#E8962E", verticalAlign: "-1px" }} /> {t(stats.streak === 1 ? "{n} day in a row" : "{n} days in a row", { n: stats.streak })}</span></div>
+        <div className="mp-stats">
+          <span><Check size={16} aria-hidden="true" style={{ color: "#1E8A5A" }} />{t("{done} of {total} days done", { done: stats.finished, total: stats.studyDays })}</span>
+          <span><Flame size={16} aria-hidden="true" style={{ color: "#E8962E" }} />{t(stats.streak === 1 ? "{n} day in a row" : "{n} days in a row", { n: stats.streak })}</span>
         </div>
-        <div className="mp-bar" role="progressbar" aria-label={t("Days done")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><div style={{ width: `${pct}%` }} /></div>
-        {outlook && (
-          <p className="mp-outlook">
-            {outlook.reached ? t("You'll reach the finish on {date}, in sha Allah.", { date: date(outlook.finishDay, "wdm") })
-              : t("This month covers {n} study days. {left} {unit} will be left for next month.", { n: outlook.days, left: outlook.left, unit: t(amountWord(h.mode, outlook.left)) })}
-          </p>
-        )}
         {error && <div className="mp-error" role="alert">{error}</div>}
-        <div className="mp-actions">
-          <button type="button" className="hz-btn hz-btn-outline" onClick={() => setEditing(true)}><PenLine size={16} aria-hidden="true" />{t("Edit plan")}</button>
-          <button type="button" className="hz-btn hz-btn-ghost" onClick={remove}><Trash2 size={16} aria-hidden="true" />{t("Delete")}</button>
-        </div>
       </section>
 
       {todayDay && todayDay.state !== "before" && (
         <section className="mp-card mp-today" aria-label={t("Today's targets")}>
           <h3>{t("Today's targets")} · {date(today, "wdm")}</h3>
-          {todayDay.isRest ? <div className="mp-today-rest"><Coffee size={20} aria-hidden="true" />{t("Rest day. Nothing planned today.")}</div>
+          {todayDay.isRest ? <div className="mp-today-note"><Coffee size={20} aria-hidden="true" />{t("Rest day. Nothing planned today.")}</div>
             : dayText(todayDay).length ? <div className="mp-parts">{partsOf(todayDay)}</div>
-            : <div className="mp-today-rest"><Check size={20} aria-hidden="true" />{t("Nothing planned today.")}</div>}
-          {dayFinished(todayDay) && <p style={{ margin: "12px 0 0", fontWeight: 700 }}>{t("All done for today. MashaAllah!")}</p>}
+            : <div className="mp-today-note"><Check size={20} aria-hidden="true" />{t("Nothing planned today.")}</div>}
+          {dayFinished(todayDay) && <p className="mp-today-done">{t("All done for today. MashaAllah!")}</p>}
         </section>
       )}
 
+      <h2 className="mp-kicker">{t("My targets")}</h2>
+      {plan.targets.map((tg, i) => (
+        <TargetCard key={`${tg.start}-${i}`} plan={plan} index={i} days={days} today={today}
+          onEdit={() => setSheet({ kind: "target", index: i })} onDelete={() => removeTarget(i)} />
+      ))}
+      <button type="button" className="mp-add" onClick={() => setSheet({ kind: "target", index: null, start: hasTargets ? nextTargetStart(plan, days, today) : null })}>
+        <Plus size={18} aria-hidden="true" />{hasTargets ? t("Add the next target") : t("Set my target")}
+      </button>
+
+      <h2 className="mp-kicker">{t("My Muraja'ah")}</h2>
+      <section className="mp-card mp-mur" aria-label={t("My Muraja'ah")}>
+        <span className="mp-mur-icon" aria-hidden="true"><RotateCw size={20} /></span>
+        <div className="mp-grow">
+          {m ? <>
+            <strong>{murajaAmount(t, m.perDay)} {t("a day")}</strong>
+            <span className="mp-muted">{q(describeMuraja(m.fromPage, m.toPage).main)} · {q(describeMuraja(m.fromPage, m.toPage).sub)}{m.withYesterday ? ` · ${t("and yesterday's lesson")}` : ""}</span>
+          </> : <><strong>{t("Not set yet")}</strong><span className="mp-muted">{t("Choose how much to revise each day.")}</span></>}
+        </div>
+        {m ? <button type="button" className="mp-icon" onClick={() => setSheet({ kind: "muraja" })} aria-label={t("Change Muraja'ah")}><PenLine size={16} aria-hidden="true" /></button>
+          : <button type="button" className="hz-btn hz-btn-outline" onClick={() => setSheet({ kind: "muraja" })}><Plus size={16} aria-hidden="true" />{t("Add")}</button>}
+      </section>
+
       <section className="mp-card" aria-label={t("Every day")}>
-        <div className="mp-top" style={{ marginBottom: 12 }}><h2 style={{ fontSize: 17 }}>{t("Every day")}</h2></div>
+        <h2 className="mp-title" style={{ fontSize: 17 }}>{t("Every day")}</h2>
+        {earlier.length > 0 && (
+          <div className="mp-earlier">
+            <span className="mp-grow">{t("Earlier this month: {done} of {total} days done", { done: earlierStudy.filter(dayFinished).length, total: earlierStudy.length })}</span>
+            <button type="button" className="mp-link" onClick={() => setShowEarlier((v) => !v)} aria-expanded={showEarlier}>
+              {showEarlier ? t("Hide") : t("Show")}<ChevronDown size={16} aria-hidden="true" style={{ transform: showEarlier ? "rotate(180deg)" : "none" }} />
+            </button>
+          </div>
+        )}
         <div className="mp-days">
-          {shown.map((d) => {
-            const isToday = d.date === today;
-            if (d.isRest) {
-              return (
-                <div key={d.date} className="mp-day-rest">
-                  <Coffee size={16} aria-hidden="true" />
-                  <span className="mp-day-date">{date(d.date, "wdm")}</span>
-                  <span>{t("Rest day")}</span>
-                  <button type="button" className="mp-icon-btn" onClick={() => setEditDay(d)} aria-label={`${t("Change this day")}: ${date(d.date, "wdm")}`}><PenLine size={15} aria-hidden="true" /></button>
-                </div>
-              );
-            }
+          {list.map((d) => {
+            const edit = <button type="button" className="mp-icon mp-icon-plain" onClick={() => setSheet({ kind: "day", day: d })} aria-label={`${t("Change this day")}: ${date(d.date, "wdm")}`}><PenLine size={15} aria-hidden="true" /></button>;
+            const dateBox = <span className="mp-date" aria-hidden="true"><small>{date(d.date, "wdm").split(/[ ،,]/)[0]}</small><b>{Number(d.date.slice(8))}</b></span>;
+            if (d.isRest) return <div key={d.date} className="mp-day mp-day-rest">{dateBox}<Coffee size={16} aria-hidden="true" /><span className="mp-grow">{t("Rest day")}</span>{edit}</div>;
             const parts = dayParts(d);
             const finished = dayFinished(d);
             const missed = !finished && parts.length > 0 && d.date < today;
             return (
-              <div key={d.date} className={`mp-day ${finished ? "mp-day-done" : ""} ${missed ? "mp-day-missed" : ""} ${isToday ? "mp-day-today" : ""}`}>
-                <div className="mp-day-head">
-                  <span className="mp-day-date">{date(d.date, "wdm")}</span>
-                  {isToday && <span className="mp-badge mp-badge-today">{t("Today")}</span>}
-                  {finished && <span className="mp-badge mp-badge-done">{t("Done")}</span>}
-                  {missed && <span className="mp-badge mp-badge-missed">{t("Missed")}</span>}
-                  <button type="button" className="mp-icon-btn" onClick={() => setEditDay(d)} aria-label={`${t("Change this day")}: ${date(d.date, "wdm")}`}><PenLine size={15} aria-hidden="true" /></button>
-                </div>
-                {parts.length ? <div className="mp-parts">{partsOf(d)}</div> : <p className="mp-none" style={{ margin: 0 }}>{h ? t("New Hifz target reached. MashaAllah!") : t("Nothing planned.")}</p>}
+              <div key={d.date} role="group" aria-label={`${date(d.date, "wdm")}${finished ? ` · ${t("Done")}` : missed ? ` · ${t("Missed")}` : ""}`}
+                className={`mp-day ${finished ? "mp-day-done" : ""} ${missed ? "mp-day-missed" : ""} ${d.date === today ? "mp-day-today" : ""}`}>
+                {dateBox}
+                {parts.length ? <div className="mp-parts">{partsOf(d)}</div> : <p className="mp-muted mp-grow" style={{ margin: "10px 0" }}>{hasTargets ? t("Nothing planned.") : t("Set a target to plan this day.")}</p>}
+                {edit}
               </div>
             );
           })}
         </div>
       </section>
 
-      {editDay && <DayForm plan={plan} day={editDay} onSave={(own) => saveDay(editDay, own)} onCancel={() => setEditDay(null)} />}
+      <button type="button" className="mp-link mp-link-danger" style={{ alignSelf: "center" }} onClick={removePlan}><Trash2 size={15} aria-hidden="true" />{t("Delete this month's plan")}</button>
+      {sheets}
     </div>
   );
 }
