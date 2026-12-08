@@ -117,7 +117,7 @@ export function describeRange([s, e]) {
   // Start/end may fall mid-line; "½" marks the half line.
   const sLine = `${line(s)}${s % UNITS_PER_LINE ? "½" : ""}`;
   const eLine = `${line(e - 1)}${e % UNITS_PER_LINE ? "½" : ""}`;
-  if (p1 === p2) return `p. ${p1}, lines ${sLine}–${eLine}`;
+  if (p1 === p2) return sLine === eLine ? `p. ${p1}, line ${sLine}` : `p. ${p1}, lines ${sLine}–${eLine}`;
   return `p. ${p1} line ${sLine} – p. ${p2} line ${eLine}`;
 }
 

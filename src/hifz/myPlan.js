@@ -2,30 +2,36 @@
 // Hifz Plan). Only the student sees it; teachers don't.
 //
 // The student sets short targets ("from Al-Mulk 1 to Al-Qalam 52 by 20
-// December"); the plan works out the least they must memorise each day to
-// get there, and they pick their Muraja'ah. A plan (one JSON document a month):
+// December"); the plan shares the target out evenly over the study days up to
+// that day, and they pick their Muraja'ah. A target by page or line is shared
+// out in lines (so a day can be "1 page 5 lines" or "4 lines"), one by ayah in
+// ayahs. A plan (one JSON document a month):
 // {
 //   startDate: "2026-12-08",          first day of the plan (days before it are empty)
 //   restDays: [5],                    weekdays with nothing planned (0 Sunday … 6 Saturday)
+//   v: 2                              lines for page targets (plans before it counted pages)
 //   targets: [{ mode, from, to, start, by, perDay }]   one after another, by start
 //     mode "ayah": from/to are ayah numbers 1–6236 (the whole Quran in order)
 //     mode "line": from/to are Mushaf lines, (page - 1) * 15 + (line - 1)
 //     mode "page": from/to are page numbers 1–604
 //     start: the target's first day; by: the day to reach `to` (both in the month)
-//     perDay: how many ayahs / lines / pages each day; both ends are included.
+//     Both ends are included. The days up to `by` share the target out evenly.
+//     perDay: ayahs or lines a day (lines for a page target too), used only
+//     for a target with no finish day, or past it.
 //     A target runs until it's reached or the next target starts.
 //   muraja: { fromPage, toPage, perDay, withYesterday } | null
 //     perDay pages a day, going round from fromPage to toPage and starting
 //     again; withYesterday adds the last study day's new lesson.
 //   days: { "2026-12-10": { rest, newFrom, newTo, murFrom, murTo } }
-//     one day changed by hand: a rest day, or its own new lesson or
-//     Muraja'ah. The days after a changed new lesson carry on from its end.
+//     one day changed by hand: a rest day, or its own new lesson (ayahs, or
+//     lines for a page or line target) or Muraja'ah. The days after a changed
+//     new lesson carry on from its end and share out what is left.
 //   done: { "2026-12-10": { new: true, muraja: true } }   ticked by the student
 // }
 // Plans saved before targets existed have newHifz: { mode, perDay, from, to }
 // instead; they're read as one target with no date (normalizePlan).
 
-import { pageToUnit, describeRange, SURAHS, LINES_PER_PAGE, UNITS_PER_LINE, TOTAL_PAGES } from "./quran.js";
+import { pageToUnit, describeRange, describeAmount, SURAHS, LINES_PER_PAGE, UNITS_PER_LINE, TOTAL_PAGES } from "./quran.js";
 import { TOTAL_AYAHS, ayahRef, SURAH_FIRST_AYAH, SURAH_AYAH_COUNTS } from "./ayahs.js";
 import { ayahPortion, describeAyahs, ayahAtLine, ayahName } from "./tasks.js";
 
@@ -33,7 +39,6 @@ export const PLAN_MODES = ["ayah", "line", "page"];
 export const TOTAL_LINES = TOTAL_PAGES * LINES_PER_PAGE;
 const LIMIT = { ayah: TOTAL_AYAHS, line: TOTAL_LINES - 1, page: TOTAL_PAGES };
 const FIRST = { ayah: 1, line: 0, page: 1 };
-export const MAX_PER_DAY = { ayah: 300, line: 300, page: 40 };
 // Muraja'ah amounts to pick from, in pages (20 pages = 1 Juz).
 export const MURAJA_AMOUNTS = [1, 2, 3, 4, 5, 10, 20];
 
@@ -125,6 +130,26 @@ export function amountWord(mode, n) {
   return n === 1 ? word[0] : word[1];
 }
 
+// How a target is shared out: by ayah in ayahs, by page or line in lines.
+export const unitOf = (mode) => (mode === "ayah" ? "ayah" : "line");
+// A target's ends in its unit: page 564 → its first line, page 571 → its last.
+export function unitRange(t) {
+  if (t.mode === "page") return { unit: "line", from: lineOf(t.from, 1), to: lineOf(t.to, LINES_PER_PAGE) };
+  return { unit: unitOf(t.mode), from: t.from, to: t.to };
+}
+// An amount in words (English; the screen translates it): "5 ayahs",
+// "4 lines", "1 page 5 lines", "2 pages".
+export function amountText(unit, n) {
+  if (unit === "line") return describeAmount(n * UNITS_PER_LINE);
+  return `${n} ${amountWord(unit, n)}`;
+}
+// Where a day's lessons get to, in words: by line "p. 566" at the end of a
+// page, otherwise "p. 566, line 7"; with the ayah under it.
+export function describeReach(unit, n) {
+  if (unit === "line" && pageLineOf(n).line === LINES_PER_PAGE) return describePosition("page", pageLineOf(n).page, "end");
+  return describePosition(unit, n, "end");
+}
+
 // ---------- checks ----------
 
 // Is a target set up properly? An error message, or "".
@@ -133,7 +158,7 @@ export function checkTarget(t) {
   if (!PLAN_MODES.includes(t.mode)) return "Choose ayah, line or page.";
   if (!Number.isInteger(t.from) || !Number.isInteger(t.to) || t.from < FIRST[t.mode] || t.to > LIMIT[t.mode]) return "Choose where to start and your target.";
   if (t.to < t.from) return "The target must come after the start.";
-  if (!Number.isInteger(t.perDay) || t.perDay < 1 || t.perDay > MAX_PER_DAY[t.mode]) return "Choose how much to memorise each day.";
+  if (!t.by && !(Number.isInteger(t.perDay) && t.perDay >= 1)) return "Choose a finish day after the start day.";
   if (t.by && t.start && t.by < t.start) return "Choose a finish day after the start day.";
   return "";
 }
@@ -146,32 +171,52 @@ export function checkMuraja(m) {
 
 // ---------- the days ----------
 
-// A plan in today's shape (see the top of this file).
+// A plan in today's shape (see the top of this file): targets instead of
+// newHifz, and (v 2) page targets' perDay and day lessons in lines.
 export function normalizePlan(plan) {
-  if (!plan) return plan;
-  if (plan.targets) return plan;
+  if (!plan || plan.v === 2) return plan;
   const { newHifz, ...rest } = plan;
-  return { ...rest, targets: newHifz ? [{ ...newHifz, start: plan.startDate, by: null }] : [] };
+  const targets = plan.targets || (newHifz ? [{ ...newHifz, start: plan.startDate, by: null }] : []);
+  const days = { ...(plan.days || {}) };
+  for (const [d, own] of Object.entries(days)) {
+    if (!Number.isInteger(own.newFrom) || !Number.isInteger(own.newTo)) continue;
+    const t = [...targets].reverse().find((x) => (x.start || plan.startDate) <= d);
+    if (t?.mode === "page") days[d] = { ...own, newFrom: lineOf(own.newFrom, 1), newTo: lineOf(own.newTo, LINES_PER_PAGE) };
+  }
+  return {
+    ...rest, v: 2, days,
+    targets: targets.map((t) => (t.mode === "page" && Number.isInteger(t.perDay) ? { ...t, perDay: t.perDay * LINES_PER_PAGE } : t)),
+  };
 }
 
 const isRestDay = (plan, date) => plan.days?.[date]?.rest ?? (plan.restDays || []).includes(weekday(date));
+const addDays = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 // The study days (not rest days, not before the plan) from `from` to `to`, both included.
 export function studyDates(plan, from, to) {
   const out = [];
-  for (let d = from; d <= to; d = new Date(Date.parse(`${d}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
+  if (!from || !to) return out;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
     if (plan.startDate && d < plan.startDate) continue;
     if (!isRestDay(plan, d)) out.push(d);
   }
   return out;
 }
 
-// The least to memorise each day to cover a target between its start and
-// finish days: e.g. 82 ayahs over 16 study days → 6.
-export function minPerDay(plan, t) {
-  const total = t.to - t.from + 1;
+// `total` shared out evenly over `days` days: the k-th day (1, 2, …) gets
+// what takes the running total to ceil(k × total / days). 30 over 7 →
+// 5 4 4 5 4 4 4; 3 over 7 → 1 0 1 0 1 0 0. The last day always reaches it.
+export const shareOn = (total, days, k) => Math.ceil((k * total) / days) - Math.ceil(((k - 1) * total) / days);
+export const shareOut = (total, days) => Array.from({ length: days }, (_, k) => shareOn(total, days, k + 1));
+
+// A target shared out over its study days from start to finish:
+// { unit, total, days, least, most } (least/most: the smallest and biggest day).
+export function targetShare(plan, t) {
+  const r = unitRange(t);
+  const total = r.to - r.from + 1;
   const days = studyDates(plan, t.start, t.by).length;
-  return days ? Math.ceil(total / days) : total;
+  const each = days ? shareOut(total, days).filter((n) => n > 0) : [];
+  return { unit: r.unit, total, days, least: each.length ? Math.min(...each) : 0, most: each.length ? Math.max(...each) : 0 };
 }
 
 // Days of the Muraja'ah going round [fromPage, toPage]: the k-th study day's
@@ -185,17 +230,36 @@ export function murajaPages(m, k) {
   return [[first, m.toPage], [m.fromPage, m.fromPage + (last - m.toPage) - 1]];
 }
 
+// The targets as planDays runs them: in their unit (ayahs or lines), with
+// `end`, the last day they share out to (their finish day, or the day before
+// the next target starts, if sooner), and `rate`, the amount a day past it.
+function runTargets(plan, month) {
+  const lastDay = lastDayOf(month);
+  const list = (plan.targets || []).map((t, i) => ({ ...t, i, start: t.start || plan.startDate })).filter((t) => !checkTarget(t));
+  return list.map((t, j) => {
+    const next = list.slice(j + 1).find((x) => x.start > t.start);
+    const cut = next ? addDays(next.start, -1) : lastDay;
+    const end = t.by ? (t.by < cut ? t.by : cut) : null;
+    const r = unitRange(t);
+    const days = end ? studyDates(plan, t.start, end).length : 0;
+    const rate = Number.isInteger(t.perDay) && t.perDay > 0 ? t.perDay : Math.max(1, Math.ceil((r.to - r.from + 1) / Math.max(1, days)));
+    return { ...t, ...r, end, rate };
+  });
+}
+
 // Each day of the month: { date, state, isRest, newPart, muraja, done, own }.
 //   state: "before" (before the plan starts), "rest", "study"
 //   newPart: { target, mode, from, to, amount, changed } or null
+//     mode is the unit: "ayah", or "line" for page and line targets
 //   muraja: [{ kind: "pages", from, to } | { kind: "yesterday", from, to, mode }]
 export function planDays(rawPlan, month) {
   const plan = normalizePlan(rawPlan);
   const dates = monthDays(month);
   if (!plan) return dates.map((date) => ({ date, state: "before", isRest: false, newPart: null, muraja: [], done: {}, own: {} }));
-  const targets = (plan.targets || []).map((t, i) => ({ ...t, i, start: t.start || plan.startDate })).filter((t) => !checkTarget(t));
+  const targets = runTargets(plan, month);
   const m = plan.muraja && !checkMuraja(plan.muraja) ? plan.muraja : null;
-  const cursor = targets.map((t) => t.from);
+  // Each target: where it has got to, and the stretch of days it is being shared out over.
+  const run = targets.map((t) => ({ cursor: t.from, share: null }));
   let studyIndex = 0;
   let lastNew = null;
   return dates.map((date) => {
@@ -205,18 +269,29 @@ export function planDays(rawPlan, month) {
     if (isRestDay(plan, date)) return { date, state: "rest", isRest: true, newPart: null, muraja: [], done, own };
 
     // The target running today: the last one that has started.
-    const t = [...targets].reverse().find((x) => x.start <= date);
+    let j = -1;
+    targets.forEach((x, k) => { if (x.start <= date) j = k; });
     let newPart = null;
-    if (t) {
+    if (j >= 0) {
+      const t = targets[j];
+      const s = run[j];
       if (Number.isInteger(own.newFrom) && Number.isInteger(own.newTo)) {
         newPart = { from: own.newFrom, to: own.newTo, changed: true };
-        cursor[targets.indexOf(t)] = own.newTo + 1;
-      } else if (cursor[targets.indexOf(t)] <= t.to) {
-        const from = cursor[targets.indexOf(t)];
-        newPart = { from, to: Math.min(t.to, from + t.perDay - 1) };
-        cursor[targets.indexOf(t)] = newPart.to + 1;
+        s.cursor = own.newTo + 1;
+        s.share = null; // the days after share out what is left
+      } else if (s.cursor <= t.to) {
+        let amount;
+        if (t.end && date <= t.end) {
+          if (!s.share) s.share = { total: t.to - s.cursor + 1, days: studyDates(plan, date, t.end).length, k: 0 };
+          s.share.k += 1;
+          amount = shareOn(s.share.total, s.share.days, s.share.k);
+        } else amount = t.rate;
+        if (amount > 0) {
+          newPart = { from: s.cursor, to: Math.min(t.to, s.cursor + amount - 1) };
+          s.cursor = newPart.to + 1;
+        }
       }
-      if (newPart) Object.assign(newPart, { target: t.i, mode: t.mode, amount: newPart.to - newPart.from + 1 });
+      if (newPart) Object.assign(newPart, { target: t.i, mode: t.unit, amount: newPart.to - newPart.from + 1 });
     }
 
     const muraja = [];
@@ -252,45 +327,62 @@ export function planStats(days, today) {
 
 // ---------- the mini tracker ----------
 
-// How a target is going, from the ticked days:
+// How a target is going, from the ticked days (amounts in its unit: ayahs, or lines):
 // {
+//   unit
 //   total, done, percent           amount in the target, ticked so far
 //   reached                        every bit of it ticked
 //   plannedEnd, finishDay          where the plan gets to this month, and the day it reaches the target (or null)
-//   left, daysLeft, needNow        still to memorise, study days left until `by`, least a day from now on
+//   left, daysLeft, needNow        still to memorise, study days left until `by`, a day from now on to finish
+//   behindBy                       planned before today but not ticked
+//   unplanned                      what this month's days don't reach
 //   status                         "reached" | "on-track" | "behind" | "late" | "open" (no finish day)
-//   checkpoints: [{ date, upTo, ticked, finish }]   the last study day of each week: where you'll be by then
+//   checkpoints: [{ date, upTo, ticked, finish, days }]   the last study day of each week: where you'll be by then
 // }
 export function targetProgress(rawPlan, days, i, today) {
   const plan = normalizePlan(rawPlan);
   const t = plan.targets[i];
+  const r = unitRange(t);
   const mine = days.filter((d) => d.newPart?.target === i);
-  const total = t.to - t.from + 1;
-  const inTarget = (p) => Math.max(0, Math.min(p.to, t.to) - Math.max(p.from, t.from) + 1);
+  const total = r.to - r.from + 1;
+  const inTarget = (p) => Math.max(0, Math.min(p.to, r.to) - Math.max(p.from, r.from) + 1);
   const done = Math.min(total, mine.filter((d) => d.done.new).reduce((n, d) => n + inTarget(d.newPart), 0));
+  const planned = Math.min(total, mine.filter((d) => d.date < today).reduce((n, d) => n + inTarget(d.newPart), 0));
   const last = mine[mine.length - 1];
   const plannedEnd = last ? last.newPart.to : null;
-  const finishDay = mine.find((d) => d.newPart.to >= t.to)?.date || null;
+  const finishDay = mine.find((d) => d.newPart.to >= r.to)?.date || null;
   const left = total - done;
   const todayDone = !!plan.done?.[today]?.new && mine.some((d) => d.date === today);
-  const daysLeft = t.by ? studyDates(plan, today, t.by).filter((d) => !(d === today && todayDone)).length : null;
+  const from = t.start && t.start > today ? t.start : today; // a target still to come counts from its start
+  const daysLeft = t.by ? studyDates(plan, from, t.by).filter((d) => !(d === today && todayDone)).length : null;
   const needNow = left === 0 ? 0 : daysLeft ? Math.ceil(left / daysLeft) : t.by ? left : null;
-  const status = left === 0 ? "reached" : !t.by ? "open" : today > t.by ? "late" : needNow > t.perDay ? "behind" : "on-track";
+  const behindBy = Math.max(0, planned - done);
+  const status = left === 0 ? "reached" : !t.by ? "open" : today > t.by ? "late" : behindBy > 0 ? "behind" : "on-track";
 
   // Checkpoints: by the end of each week (its last planned day), and the finish.
   const byWeek = new Map();
   for (const d of mine) byWeek.set(weekOf(d.date), d);
-  let planned = 0;
+  let count = 0;
   let ticked = true;
   const checkpoints = [];
   for (const d of mine) {
-    planned += 1;
+    count += 1;
     ticked = ticked && !!d.done.new;
     if (byWeek.get(weekOf(d.date)) === d || d.date === finishDay) {
-      checkpoints.push({ date: d.date, upTo: Math.min(d.newPart.to, t.to), ticked, finish: d.newPart.to >= t.to, days: planned });
+      checkpoints.push({ date: d.date, upTo: Math.min(d.newPart.to, r.to), ticked, finish: d.newPart.to >= r.to, days: count });
     }
   }
-  return { total, done, percent: Math.round((done / total) * 100), reached: left === 0, plannedEnd, finishDay, left, daysLeft, needNow, status, checkpoints };
+  return { unit: r.unit, total, done, percent: Math.round((done / total) * 100), reached: left === 0, plannedEnd, finishDay, left, daysLeft, needNow, behindBy, unplanned: r.to - Math.max(r.from - 1, plannedEnd ?? r.from - 1), status, checkpoints };
+}
+
+// A place given in a target's unit, as a start in the way the target counts:
+// a page target that carries on from the top of a page stays by page; from
+// the middle of one, it goes by line.
+function startIn(mode, n) {
+  if (mode === "ayah") return { mode, from: clamp(n, 1, TOTAL_AYAHS) };
+  const line = clamp(n, 0, TOTAL_LINES - 1);
+  if (mode === "page" && line % LINES_PER_PAGE === 0) return { mode, from: line / LINES_PER_PAGE + 1 };
+  return { mode: "line", from: line };
 }
 
 // Where the next target starts: just after where the last target's days get
@@ -302,17 +394,19 @@ export function nextTargetStart(rawPlan, days, today) {
   if (last < 0) return null;
   const t = plan.targets[last];
   const p = targetProgress(plan, days, last, today);
-  const start = p.finishDay ? new Date(Date.parse(`${p.finishDay}T00:00:00Z`) + 86400000).toISOString().slice(0, 10) : null;
-  return { mode: t.mode, from: Math.min(LIMIT[t.mode], (p.plannedEnd ?? t.from - 1) + 1), start };
+  const start = p.finishDay ? addDays(p.finishDay, 1) : null;
+  return { ...startIn(t.mode, (p.plannedEnd ?? unitRange(t).from - 1) + 1), start };
 }
 
 // A new plan for the month after `prev`: the same rest days and Muraja'ah,
-// and a target that carries on from where `prev`'s last target got to.
+// and a target that carries on from where `prev`'s last target got to, to be
+// reached by the end of the month.
 export function continuePlan(rawPrev, prevMonth) {
   if (!rawPrev) return null;
   const prev = normalizePlan(rawPrev);
   const month = shiftMonth(prevMonth, 1);
   const next = {
+    v: 2,
     startDate: `${month}-01`,
     restDays: [...(prev.restDays || [])],
     targets: [],
@@ -322,12 +416,13 @@ export function continuePlan(rawPrev, prevMonth) {
   const i = prev.targets.length - 1;
   if (i >= 0) {
     const t = prev.targets[i];
+    const r = unitRange(t);
     const p = targetProgress(prev, planDays(prev, prevMonth), i, lastDayOf(prevMonth));
-    const from = (p.plannedEnd ?? t.from - 1) + 1;
-    if (from <= t.to) {
-      const carried = { mode: t.mode, from, to: t.to, start: next.startDate, by: lastDayOf(month), perDay: t.perDay };
-      carried.perDay = Math.max(1, Math.min(MAX_PER_DAY[t.mode], minPerDay(next, carried)));
-      next.targets.push(carried);
+    const from = (p.plannedEnd ?? r.from - 1) + 1;
+    if (from <= r.to) {
+      const s = startIn(t.mode, from);
+      const to = s.mode === t.mode ? t.to : r.to; // a page target gone by line ends on its last line
+      next.targets.push({ mode: s.mode, from: s.from, to, start: next.startDate, by: lastDayOf(month) });
     }
   }
   return next;

@@ -99,10 +99,10 @@ if (DEMO) {
   for (const d of monthDays(month).filter((d) => d < today)) done[d] = { new: true, muraja: true };
   if (done[addDays(today, -3)]) done[addDays(today, -3)] = { new: true };
   planDemoStore.set(month, {
-    startDate: `${month}-01`, restDays: [5],
+    v: 2, startDate: `${month}-01`, restDays: [5],
     targets: [
-      { mode: "ayah", from: ayahNumberOf(67, 1), to: ayahNumberOf(67, 30), start: `${month}-01`, by: `${month}-07`, perDay: 6 },
-      { mode: "page", from: 564, to: 571, start: `${month}-08`, by: `${month}-21`, perDay: 1 },
+      { mode: "ayah", from: ayahNumberOf(67, 1), to: ayahNumberOf(67, 30), start: `${month}-01`, by: `${month}-07` },
+      { mode: "page", from: 564, to: 571, start: `${month}-08`, by: `${month}-21` },
     ],
     muraja: { fromPage: 582, toPage: 604, perDay: 2, withYesterday: true },
     days: {}, done,

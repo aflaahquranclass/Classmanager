@@ -1,12 +1,14 @@
 // Student portal → My Hifz Plan: the student's own plan for a month. They set
-// short targets (from where, to where, finished by which day); the plan tells
-// them the least to memorise each day and shows a mini tracker with where
+// short targets (from where, to where, finished by which day); the plan shares
+// each one out evenly over the days up to it (by page or line in lines: "1
+// page 5 lines", "4 lines") and shows a mini tracker with where
 // they'll be by the end of each week. They pick their Muraja'ah and rest
 // days, then tick each day's targets. Teachers don't see it. The rules are in
 // src/hifz/myPlan.js; where it's kept, src/hifz/myPlanRepo.js.
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Check, PenLine, BookOpenText, RotateCw, Flame, Lock, Coffee, Trash2, Target, Flag, Plus, Minus } from "lucide-react";
+import { createPortal } from "react-dom";
+import { CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Check, PenLine, BookOpenText, RotateCw, Flame, Lock, Coffee, Trash2, Target, Flag, Plus, X } from "lucide-react";
 import { TP } from "./shared.jsx";
 import { usePortalLang } from "./portalLang.jsx";
 import { maldivesToday, maldivesMonth } from "./dates.js";
@@ -14,10 +16,11 @@ import SurahSelect from "./hifz/SurahSelect.jsx";
 import { SURAH_AYAH_COUNTS } from "./hifz/ayahs.js";
 import { LINES_PER_PAGE, TOTAL_PAGES } from "./hifz/quran.js";
 import { confirmDialog } from "./ConfirmDialog.jsx";
+import { lockScroll } from "./scrollLock.js";
 import {
-  normalizePlan, planDays, planStats, targetProgress, nextTargetStart, continuePlan, minPerDay, studyDates, shiftMonth, lastDayOf, defaultStart,
-  describePortion, describePosition, describeTarget, describeMuraja, convertPosition, amountWord, checkTarget, checkMuraja, dayParts, dayFinished,
-  lineOf, pageLineOf, ayahNumberOf, ayahRef, weekday, MAX_PER_DAY, MURAJA_AMOUNTS,
+  normalizePlan, planDays, planStats, targetProgress, nextTargetStart, continuePlan, targetShare, shiftMonth, lastDayOf, defaultStart,
+  describePortion, describePosition, describeTarget, describeMuraja, describeReach, convertPosition, amountWord, amountText, unitOf, checkTarget, checkMuraja, dayParts, dayFinished,
+  lineOf, pageLineOf, ayahNumberOf, ayahRef, weekday, MURAJA_AMOUNTS,
 } from "./hifz/myPlan.js";
 
 // Saturday first, as the header's week strip.
@@ -39,8 +42,7 @@ const CSS = `
   .mp-icon { width: 38px; height: 38px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid ${TP.border}; border-radius: 11px; background: #FFFFFF; color: ${TP.navy}; cursor: pointer; }
   .mp-icon-plain { border-color: transparent; background: transparent; color: var(--mp-muted); }
   .mp-icon:hover { background: var(--mp-soft); }
-  .mp :is(.mp-icon, .mp-tick, .mp-chip, .mp-seg button, .mp-link, .mp-step button, .mp-add):focus-visible,
-  .mp-sheet :is(.mp-chip, .mp-seg button, .mp-step button):focus-visible { outline: 2px solid ${TP.blue}; outline-offset: 2px; }
+  .mp :is(.mp-icon, .mp-tick, .mp-chip, .mp-seg button, .mp-link, .mp-add):focus-visible { outline: 2px solid ${TP.blue}; outline-offset: 2px; }
   [dir="rtl"] .mp-flip { transform: scaleX(-1); }
   .mp-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; font-size: 14px; color: ${TP.navy}; }
   .mp-stats span { display: inline-flex; align-items: center; gap: 6px; }
@@ -111,6 +113,8 @@ const CSS = `
   .mp-tick { flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; border: 2px solid ${TP.border}; background: #FFFFFF; color: transparent; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
   .mp-tick[aria-pressed="true"] { background: var(--mp-ok); border-color: var(--mp-ok); color: #FFFFFF; }
   .mp-tick:disabled { cursor: default; opacity: 0.45; }
+  .mp-amount { font-size: 11.5px; font-weight: 800; color: #0F4FA8; background: #E4EFFC; border-radius: 999px; padding: 1px 8px; text-transform: none; letter-spacing: 0; }
+  .mp-today .mp-amount { background: rgba(255,255,255,0.95); color: #0F4FA8; }
   .mp-changed { font-size: 10.5px; font-weight: 700; color: #7A5410; background: #FFF4DC; border-radius: 999px; padding: 1px 7px; text-transform: none; letter-spacing: 0; }
 
   /* ---------- the days ---------- */
@@ -139,14 +143,25 @@ const CSS = `
   .mp-empty p { margin: 0 auto 16px; max-width: 440px; color: var(--mp-muted); line-height: 1.5; }
 
   /* ---------- forms ---------- */
-  .mp-sheet-back { position: fixed; inset: 0; z-index: 60; background: rgba(13,40,70,0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
-  .mp-sheet { width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; background: #FFFFFF; border-radius: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.25); padding: 20px; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: ${TP.navy}; --mp-muted: ${TP.secondaryText}; }
-  .mp-sheet h3 { margin: 0; font-size: 18px; color: ${TP.navy}; display: flex; align-items: center; gap: 8px; }
-  .mp-sheet h3 svg { color: ${TP.blue}; }
+  .mp-sheet-back.pl-en { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+  .mp-sheet-back { position: fixed; inset: 0; z-index: 900; background: rgba(13,40,70,0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  /* The sheet: its title and its Save button stay in sight; what's between them scrolls. */
+  .mp-sheet { width: 100%; max-width: 560px; max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column; overflow: hidden; background: #FFFFFF; border-radius: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.25); box-sizing: border-box; font-family: inherit; color: ${TP.navy}; --mp-muted: ${TP.secondaryText}; }
+  .mp-sheet-head { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 14px 12px 12px 20px; border-bottom: 1px solid var(--mp-line, #E6EEF6); }
+  [dir="rtl"] .mp-sheet-head { padding: 14px 20px 12px 12px; }
+  .mp-sheet h3 { margin: 0; flex: 1; min-width: 0; font-size: 17px; color: ${TP.navy}; display: flex; align-items: center; gap: 8px; }
+  .mp-sheet h3 svg { color: ${TP.blue}; flex-shrink: 0; }
+  .mp-sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 20px 18px; }
+  .mp-sheet-foot { flex-shrink: 0; padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #E6EEF6; background: #FFFFFF; }
+  .mp-sheet-foot .mp-error { margin: 0 0 10px; }
+  .mp-sheet-foot .mp-actions { margin: 0; }
+  .mp-sheet-foot .mp-actions .hz-btn-primary { flex: 1; min-height: 48px; font-size: 16px; }
+  .mp-sheet :is(.mp-chip, .mp-seg button, .mp-step button, .mp-icon):focus-visible { outline: 2px solid ${TP.blue}; outline-offset: 2px; }
   .mp-group { margin-top: 18px; }
   .mp-label { display: block; font-size: 13.5px; font-weight: 700; color: ${TP.navy}; margin-bottom: 7px; }
   .mp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .mp-pos { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 8px; }
+  .mp-pos { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 8px; }
+  .mp-pos .hz-select { padding: 0 6px 0 10px; }
   .mp-pos-one { grid-template-columns: minmax(0, 1fr); }
   .mp-hint { display: block; margin-top: 6px; font-size: 12.5px; color: var(--mp-muted); min-height: 16px; }
   .mp-hint b { color: #1452A8; font-weight: 700; }
@@ -157,18 +172,14 @@ const CSS = `
   .mp-chip { min-height: 38px; padding: 0 13px; border-radius: 10px; border: 1px solid ${TP.border}; background: #FFFFFF; color: ${TP.navy}; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
   .mp-chip[aria-pressed="true"] { background: ${TP.blue}; color: #FFFFFF; border-color: ${TP.blue}; }
   .mp-calc { margin-top: 18px; border-radius: 16px; padding: 14px 16px; background: linear-gradient(135deg, #EEF6FF, #F6FBFF); border: 1px solid #D3E5F8; }
-  .mp-calc-min { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: ${TP.navy}; font-weight: 600; }
-  .mp-calc-min b { font-size: 28px; font-weight: 800; color: ${TP.blue}; letter-spacing: -0.02em; }
+  .mp-calc-label { font-size: 12.5px; font-weight: 700; color: var(--mp-muted); }
+  .mp-calc-min { margin-top: 2px; font-size: 22px; font-weight: 800; color: ${TP.blue}; letter-spacing: -0.01em; line-height: 1.25; }
   .mp-calc p { margin: 4px 0 0; font-size: 13px; color: var(--mp-muted); }
-  .mp-step { display: inline-flex; align-items: center; border: 1px solid ${TP.border}; border-radius: 12px; overflow: hidden; background: #FFFFFF; }
-  .mp-step button { width: 44px; height: 44px; border: none; background: #FFFFFF; color: ${TP.navy}; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-  .mp-step button:disabled { opacity: 0.35; cursor: default; }
-  .mp-step input { width: 64px; height: 44px; box-sizing: border-box; border: none; border-inline: 1px solid ${TP.border}; text-align: center; font: inherit; font-size: 16px; font-weight: 700; color: ${TP.navy}; -moz-appearance: textfield; appearance: textfield; }
-  .mp-step input::-webkit-outer-spin-button, .mp-step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
   .mp-switch { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; color: ${TP.navy}; cursor: pointer; min-height: 40px; }
   .mp-switch input { width: 20px; height: 20px; accent-color: ${TP.blue}; flex-shrink: 0; }
   .mp-error { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #FDECEC; color: #9B2C2C; font-size: 14px; }
   .mp-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+  .mp-also { display: flex; gap: 4px 14px; flex-wrap: wrap; margin-top: 8px; }
 
   @media (max-width: 560px) {
     .mp-card { padding: 14px; }
@@ -176,9 +187,17 @@ const CSS = `
     .mp-target-top, .mp-target-body { padding-inline: 14px; }
     .mp-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mp-facts .mp-fact:last-child { grid-column: 1 / -1; }
-    .mp-two { grid-template-columns: minmax(0, 1fr); }
+    .mp-two:not(.mp-two-keep) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .mp-sheet-back { align-items: flex-end; padding: 0; }
-    .mp-sheet { padding: 16px; max-height: 94vh; border-radius: 20px 20px 0 0; }
+    .mp-sheet { max-height: 94vh; max-height: 94dvh; border-radius: 20px 20px 0 0; }
+    .mp-sheet-head { padding: 12px 8px 10px 16px; }
+    [dir="rtl"] .mp-sheet-head { padding: 12px 16px 10px 8px; }
+    .mp-sheet-body { padding: 2px 16px 16px; }
+    .mp-sheet-foot { padding-inline: 16px; }
+    .mp-group { margin-top: 14px; }
+    /* 16px and up: phones don't zoom in on the box being typed in. */
+    .mp-sheet :is(.hz-input, .hz-select) { font-size: 16px; }
+    .mp-sheet input[type="date"] { padding: 0 8px; }
     .mp-check-date { width: 78px; }
   }
 `;
@@ -189,17 +208,6 @@ const int = (v) => { const n = v === "" || v == null ? NaN : Number(v); return N
 
 function NumberBox({ value, onChange, min, max, label, id }) {
   return <input id={id} className="hz-input" type="number" inputMode="numeric" min={min} max={max} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />;
-}
-
-function Stepper({ value, onChange, min, max, label }) {
-  const n = int(value);
-  return (
-    <div className="mp-step">
-      <button type="button" aria-label="−" disabled={!(n > min)} onClick={() => onChange(String(Math.max(min, (n || min) - 1)))}><Minus size={18} aria-hidden="true" /></button>
-      <input type="number" inputMode="numeric" min={min} max={max} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
-      <button type="button" aria-label="+" disabled={n >= max} onClick={() => onChange(String(Math.min(max, (n || 0) + 1)))}><Plus size={18} aria-hidden="true" /></button>
-    </div>
-  );
 }
 
 // A position in the form's fields ⇄ a number in the target's mode.
@@ -253,29 +261,40 @@ function PosInput({ mode, f, set, side, label, edge }) {
   );
 }
 
-function Sheet({ title, Icon, onClose, onSubmit, children }) {
+// A form over the page: its title and its buttons (`foot`) stay in sight and
+// the fields between them scroll; the page behind doesn't move. It is put on
+// the page itself, above the portal's menu bar (which used to cover Save on
+// phones), in the portal's language and direction.
+function Sheet({ title, Icon, onClose, onSubmit, foot, children }) {
+  const { t, dv } = usePortalLang();
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const release = lockScroll();
+    return () => { window.removeEventListener("keydown", onKey); release(); };
   }, [onClose]);
-  return (
-    <div className="mp-sheet-back" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <form className="mp-sheet" role="dialog" aria-modal="true" aria-label={title} onSubmit={onSubmit}>
-        <h3><Icon size={20} aria-hidden="true" />{title}</h3>
-        {children}
+  return createPortal(
+    <div className={`mp-sheet-back ${dv ? "pl-dv" : "pl-en"}`} lang={dv ? "dv" : "en"} dir={dv ? "rtl" : "ltr"} role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <form className="mp-sheet" role="dialog" aria-modal="true" aria-label={title} onSubmit={onSubmit} noValidate>
+        <div className="mp-sheet-head">
+          <h3><Icon size={20} aria-hidden="true" />{title}</h3>
+          <button type="button" className="mp-icon mp-icon-plain" onClick={onClose} aria-label={t("Close")}><X size={20} aria-hidden="true" /></button>
+        </div>
+        <div className="mp-sheet-body">{children}</div>
+        <div className="mp-sheet-foot">{foot}</div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 // One target of a day (New Hifz or Muraja'ah) with its tick.
-function Part({ Icon, label, main, sub, done, onTick, disabled, changed }) {
+function Part({ Icon, label, badge, main, sub, done, onTick, disabled, changed }) {
   const { t } = usePortalLang();
   return (
     <div className="mp-part">
       <div className="mp-grow">
-        <span className="mp-part-label"><Icon size={13} aria-hidden="true" />{label}{changed && <span className="mp-changed">{t("Changed")}</span>}</span>
+        <span className="mp-part-label"><Icon size={13} aria-hidden="true" />{label}{badge && <span className="mp-amount">{badge}</span>}{changed && <span className="mp-changed">{t("Changed")}</span>}</span>
         {main.map((m, i) => <span key={i} className="mp-part-main">{m}</span>)}
         {sub && <span className="mp-part-sub">{sub}</span>}
       </div>
@@ -287,12 +306,27 @@ function Part({ Icon, label, main, sub, done, onTick, disabled, changed }) {
   );
 }
 
+// An amount in the portal's language: "5 ayahs", "1 page 5 lines", "4 lines".
+const useAmount = () => {
+  const { t, q } = usePortalLang();
+  return useCallback((unit, n) => (unit === "line" ? q(amountText("line", n)) : `${n} ${t(amountWord(unit, n))}`), [t, q]);
+};
+
+// A day's amount, or its smallest and biggest: "5 lines", "3 – 4 lines",
+// "1 page – 1 page 2 lines", "4 – 5 ayahs".
+const amountRange = (amount, unit, least, most) => {
+  if (least === most) return amount(unit, most);
+  if (unit === "ayah" || most < LINES_PER_PAGE) return `${least} – ${amount(unit, most)}`;
+  return `${amount(unit, least)} – ${amount(unit, most)}`;
+};
+
 const murajaAmount = (t, n) => (n === 20 ? t("1 Juz") : n === 10 ? t("½ Juz") : `${n} ${t(amountWord("page", n))}`);
 
 // ---------- a target: form ----------
 
 function TargetForm({ plan, index, month, today, start: suggested, onSave, onClose }) {
   const { t, q, date } = usePortalLang();
+  const amount = useAmount();
   const targets = plan?.targets || [];
   const old = index != null ? targets[index] : null;
   const prev = targets[(index ?? targets.length) - 1];
@@ -309,12 +343,11 @@ function TargetForm({ plan, index, month, today, start: suggested, onSave, onClo
     ...(old ? { ...posFields(old.mode, old.from, "from"), ...posFields(old.mode, old.to, "to") } : suggested ? posFields(mode0, suggested.from, "from") : {}),
     start: startDay,
     by: old?.by || (addDay(startDay, 13) < last ? addDay(startDay, 13) : last),
-    perDay: old ? String(old.perDay) : "",
     restDays: [...(plan?.restDays ?? [5])],
   }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const set = (patch) => setF((x) => ({ ...x, ...patch }));
+  const set = (patch) => { setError(""); setF((x) => ({ ...x, ...patch })); };
   // Counting another way keeps the same places (page 562 → Al-Mulk 1).
   const setMode = (mode) => {
     if (mode === f.mode) return;
@@ -323,33 +356,40 @@ function TargetForm({ plan, index, month, today, start: suggested, onSave, onClo
       const n = posOf(f.mode, f, side);
       if (Number.isInteger(n)) Object.assign(keep, posFields(mode, convertPosition(f.mode, n, mode, edge), side));
     }
-    set({ mode, ...EMPTY_POS, ...keep, perDay: "" });
+    set({ mode, ...EMPTY_POS, ...keep });
   };
 
   const draftPlan = { ...(plan || {}), startDate: plan?.startDate && plan.startDate < f.start ? plan.startDate : f.start, restDays: f.restDays };
   const target = { mode: f.mode, from: posOf(f.mode, f, "from"), to: posOf(f.mode, f, "to"), start: f.start, by: f.by };
   const placed = Number.isInteger(target.from) && Number.isInteger(target.to) && target.to >= target.from && !!f.start && !!f.by && f.by >= f.start;
-  const days = placed ? studyDates(draftPlan, f.start, f.by).length : 0;
-  const min = placed && days ? minPerDay(draftPlan, target) : null;
-  const perDay = f.perDay === "" && min ? min : int(f.perDay);
-  const total = placed ? target.to - target.from + 1 : 0;
+  const share = placed ? targetShare(draftPlan, target) : null;
   const name = placed ? describeTarget(target) : null;
+  const daily = share && share.days ? amountRange(amount, share.unit, share.least, share.most) : "";
+  const emptyDays = share && share.total < share.days ? share.days - share.total : 0;
 
   const save = async (e) => {
     e.preventDefault();
-    const next = { ...target, perDay };
-    const problem = checkTarget(next);
+    const problem = checkTarget(target);
     if (problem) { setError(t(problem)); return; }
     if (f.start < minStart || f.start > last || f.by > last) { setError(t("Choose days in this month, after the target before it starts.")); return; }
-    if (!days) { setError(t("There are no study days between these two days.")); return; }
-    if (perDay < min) { setError(t("To finish on time, memorise at least {n} {unit} a day.", { n: min, unit: t(amountWord(f.mode, min)) })); return; }
+    if (!share?.days) { setError(t("There are no study days between these two days.")); return; }
     setBusy(true);
-    try { await onSave(next, f.restDays, draftPlan.startDate); }
+    try { await onSave(target, f.restDays, draftPlan.startDate); }
     catch { setError(t("Couldn't save. Check your internet and try again.")); setBusy(false); }
   };
 
+  const foot = (
+    <>
+      {error && <div className="mp-error" role="alert">{error}</div>}
+      <div className="mp-actions">
+        <button type="submit" className="hz-btn hz-btn-primary" disabled={busy}>{busy ? t("Saving…") : t("Save target")}</button>
+        <button type="button" className="hz-btn hz-btn-outline" onClick={onClose} disabled={busy}>{t("Cancel")}</button>
+      </div>
+    </>
+  );
+
   return (
-    <Sheet title={old ? t("Change target") : t("New target")} Icon={Target} onClose={onClose} onSubmit={save}>
+    <Sheet title={old ? t("Change target") : t("New target")} Icon={Target} onClose={onClose} onSubmit={save} foot={foot}>
       <div className="mp-group">
         <span className="mp-label">{t("Count it by")}</span>
         <div className="mp-seg" role="group" aria-label={t("Count it by")}>
@@ -362,7 +402,7 @@ function TargetForm({ plan, index, month, today, start: suggested, onSave, onClo
         <PosInput mode={f.mode} f={f} set={set} side="from" edge="start" label={t("Start from")} />
         <PosInput mode={f.mode} f={f} set={set} side="to" edge="end" label={t("My target")} />
       </div>
-      <div className="mp-group mp-two">
+      <div className="mp-group mp-two mp-two-keep">
         <div>
           <label className="mp-label" htmlFor="mp-start">{t("Start on")}</label>
           <input id="mp-start" className="hz-input" type="date" min={minStart} max={last} value={f.start} onChange={(e) => set({ start: e.target.value })} />
@@ -382,26 +422,17 @@ function TargetForm({ plan, index, month, today, start: suggested, onSave, onClo
         </div>
       </div>
 
-      {placed && days > 0 && (
+      {share && share.days > 0 && (
         <div className="mp-calc" aria-live="polite">
-          <div className="mp-calc-min"><span>{t("Memorise at least")}</span><b dir="ltr">{min}</b><span>{t(amountWord(f.mode, min))} {t("a day")}</span></div>
+          <div className="mp-calc-label">{t("Memorise each day")}</div>
+          <div className="mp-calc-min">{daily}</div>
           <p>{q(name.main)} · {q(name.sub)}</p>
-          <p>{t("{total} {unit} in {days} study days, from {start} to {by}.", { total, unit: t(amountWord(f.mode, total)), days, start: date(f.start, "wdm"), by: date(f.by, "wdm") })}</p>
-          <div className="mp-group" style={{ marginTop: 14 }}>
-            <span className="mp-label">{t("I'll memorise each day")}</span>
-            <div className="mp-row"><Stepper value={f.perDay === "" ? String(min) : f.perDay} onChange={(v) => set({ perDay: v })} min={min} max={MAX_PER_DAY[f.mode]} label={t("I'll memorise each day")} /><span>{t(amountWord(f.mode, perDay || 0))}</span></div>
-            {perDay > min && <span className="mp-hint">{t("More than you need: you'll finish early, in sha Allah.")}</span>}
-          </div>
+          <p>{t("{total} in {days} study days, from {start} to {by}.", { total: amount(share.unit, share.total), days: share.days, start: date(f.start, "wdm"), by: date(f.by, "wdm") })}</p>
+          {emptyDays > 0 && <p>{t("{n} of these days have no new lesson.", { n: emptyDays })}</p>}
         </div>
       )}
-      {placed && days === 0 && <div className="mp-error">{t("There are no study days between these two days.")}</div>}
+      {share && share.days === 0 && <div className="mp-error">{t("There are no study days between these two days.")}</div>}
       {Number.isInteger(target.from) && Number.isInteger(target.to) && target.to < target.from && <div className="mp-error">{t("The target must come after the start.")}</div>}
-
-      {error && <div className="mp-error" role="alert">{error}</div>}
-      <div className="mp-actions">
-        <button type="submit" className="hz-btn hz-btn-primary" disabled={busy}>{busy ? t("Saving…") : t("Save target")}</button>
-        <button type="button" className="hz-btn hz-btn-outline" onClick={onClose} disabled={busy}>{t("Cancel")}</button>
-      </div>
     </Sheet>
   );
 }
@@ -413,7 +444,8 @@ function MurajaForm({ plan, onSave, onClose }) {
   const m = plan.muraja;
   const [f, setF] = useState({ from: String(m?.fromPage ?? ""), to: String(m?.toPage ?? ""), per: m?.perDay ?? 2, withYesterday: m ? !!m.withYesterday : true });
   const [error, setError] = useState("");
-  const set = (patch) => setF((x) => ({ ...x, ...patch }));
+  const [busy, setBusy] = useState(false);
+  const set = (patch) => { setError(""); setF((x) => ({ ...x, ...patch })); };
   const from = int(f.from), to = int(f.to);
   const pagesOk = from >= 1 && to <= TOTAL_PAGES && to >= from;
   const save = async (e) => {
@@ -421,17 +453,32 @@ function MurajaForm({ plan, onSave, onClose }) {
     const next = { fromPage: from, toPage: to, perDay: f.per, withYesterday: f.withYesterday };
     const problem = checkMuraja(next);
     if (problem) { setError(t(problem)); return; }
-    try { await onSave(next); } catch { setError(t("Couldn't save. Check your internet and try again.")); }
+    setBusy(true);
+    try { await onSave(next); } catch { setError(t("Couldn't save. Check your internet and try again.")); setBusy(false); }
   };
+  const stop = async () => {
+    setBusy(true);
+    try { await onSave(null); } catch { setError(t("Couldn't save. Check your internet and try again.")); setBusy(false); }
+  };
+  const foot = (
+    <>
+      {error && <div className="mp-error" role="alert">{error}</div>}
+      <div className="mp-actions">
+        <button type="submit" className="hz-btn hz-btn-primary" disabled={busy}>{busy ? t("Saving…") : t("Save Muraja'ah")}</button>
+        <button type="button" className="hz-btn hz-btn-outline" onClick={onClose} disabled={busy}>{t("Cancel")}</button>
+      </div>
+      {m && <div className="mp-also"><button type="button" className="mp-link mp-link-danger" onClick={stop} disabled={busy}>{t("No Muraja'ah")}</button></div>}
+    </>
+  );
   return (
-    <Sheet title={t("My Muraja'ah")} Icon={RotateCw} onClose={onClose} onSubmit={save}>
+    <Sheet title={t("My Muraja'ah")} Icon={RotateCw} onClose={onClose} onSubmit={save} foot={foot}>
       <div className="mp-group">
         <span className="mp-label">{t("How much each day")}</span>
         <div className="mp-chips" role="group" aria-label={t("How much each day")}>
           {MURAJA_AMOUNTS.map((n) => <button key={n} type="button" className="mp-chip" aria-pressed={f.per === n} onClick={() => set({ per: n })}>{murajaAmount(t, n)}</button>)}
         </div>
       </div>
-      <div className="mp-group mp-two">
+      <div className="mp-group mp-two mp-two-keep">
         <div>
           <label className="mp-label" htmlFor="mp-mur-from">{t("Revise from page")}</label>
           <NumberBox id="mp-mur-from" value={f.from} onChange={(v) => set({ from: v })} min={1} max={TOTAL_PAGES} />
@@ -446,12 +493,6 @@ function MurajaForm({ plan, onSave, onClose }) {
       {pagesOk && <p className="mp-hint">{t("{n} pages, {per} a day: you go round them every {days} study days.", { n: to - from + 1, per: murajaAmount(t, f.per), days: Math.ceil((to - from + 1) / f.per) })}</p>}
       <div className="mp-group">
         <label className="mp-switch"><input type="checkbox" checked={f.withYesterday} onChange={(e) => set({ withYesterday: e.target.checked })} />{t("Also revise yesterday's lesson")}</label>
-      </div>
-      {error && <div className="mp-error" role="alert">{error}</div>}
-      <div className="mp-actions">
-        <button type="submit" className="hz-btn hz-btn-primary">{t("Save Muraja'ah")}</button>
-        {m && <button type="button" className="hz-btn hz-btn-outline" onClick={() => onSave(null)}>{t("No Muraja'ah")}</button>}
-        <button type="button" className="hz-btn hz-btn-ghost" onClick={onClose}>{t("Cancel")}</button>
       </div>
     </Sheet>
   );
@@ -470,7 +511,8 @@ function DayForm({ plan, day, mode, onSave, onClose }) {
     murTo: String([...day.muraja].reverse().find((m) => m.kind === "pages")?.to ?? ""),
   }));
   const [error, setError] = useState("");
-  const set = (patch) => setF((x) => ({ ...x, ...patch }));
+  const [busy, setBusy] = useState(false);
+  const set = (patch) => { setError(""); setF((x) => ({ ...x, ...patch })); };
   const restByWeek = (plan.restDays || []).includes(weekday(day.date));
 
   const save = async (e) => {
@@ -492,11 +534,25 @@ function DayForm({ plan, day, mode, onSave, onClose }) {
       const same = planned.length === 1 && planned[0].from === a && planned[0].to === b;
       if (!same || own.murFrom != null) { next.murFrom = a; next.murTo = b; }
     }
-    await onSave(Object.keys(next).length ? next : null);
+    send(Object.keys(next).length ? next : null);
   };
+  const send = async (own) => {
+    setBusy(true);
+    try { await onSave(own); } catch { setError(t("Couldn't save. Check your internet and try again.")); setBusy(false); }
+  };
+  const foot = (
+    <>
+      {error && <div className="mp-error" role="alert">{error}</div>}
+      <div className="mp-actions">
+        <button type="submit" className="hz-btn hz-btn-primary" disabled={busy}>{busy ? t("Saving…") : t("Save day")}</button>
+        <button type="button" className="hz-btn hz-btn-outline" onClick={onClose} disabled={busy}>{t("Cancel")}</button>
+      </div>
+      {Object.keys(own).length > 0 && <div className="mp-also"><button type="button" className="mp-link" onClick={() => send(null)} disabled={busy}>{t("Use the plan for this day")}</button></div>}
+    </>
+  );
 
   return (
-    <Sheet title={`${t("Change this day")} · ${date(day.date, "wdm")}`} Icon={PenLine} onClose={onClose} onSubmit={save}>
+    <Sheet title={`${t("Change this day")} · ${date(day.date, "wdm")}`} Icon={PenLine} onClose={onClose} onSubmit={save} foot={foot}>
       <div className="mp-group"><label className="mp-switch"><input type="checkbox" checked={rest} onChange={(e) => setRest(e.target.checked)} /><Coffee size={18} aria-hidden="true" />{t("Make it a rest day")}</label></div>
       {!rest && mode && (
         <div className="mp-group">
@@ -505,24 +561,18 @@ function DayForm({ plan, day, mode, onSave, onClose }) {
             <PosInput mode={mode} f={f} set={set} side="from" edge="start" label={t("Start from")} />
             <PosInput mode={mode} f={f} set={set} side="to" edge="end" label={t("Up to")} />
           </div>
-          <span className="mp-hint">{t("The days after this one carry on from where it ends.")}</span>
+          <span className="mp-hint">{t("The days after this one share out what is left.")}</span>
         </div>
       )}
       {!rest && (
         <div className="mp-group">
           <span className="mp-label">{t("Muraja'ah")}</span>
-          <div className="mp-two">
+          <div className="mp-two mp-two-keep">
             <div><label className="mp-label" htmlFor="mp-day-mur-from">{t("Revise from page")}</label><NumberBox id="mp-day-mur-from" value={f.murFrom} onChange={(v) => set({ murFrom: v })} min={1} max={TOTAL_PAGES} /></div>
             <div><label className="mp-label" htmlFor="mp-day-mur-to">{t("To page")}</label><NumberBox id="mp-day-mur-to" value={f.murTo} onChange={(v) => set({ murTo: v })} min={1} max={TOTAL_PAGES} /></div>
           </div>
         </div>
       )}
-      {error && <div className="mp-error" role="alert">{error}</div>}
-      <div className="mp-actions">
-        <button type="submit" className="hz-btn hz-btn-primary">{t("Save day")}</button>
-        {Object.keys(own).length > 0 && <button type="button" className="hz-btn hz-btn-outline" onClick={() => onSave(null)}>{t("Use the plan for this day")}</button>}
-        <button type="button" className="hz-btn hz-btn-ghost" onClick={onClose}>{t("Cancel")}</button>
-      </div>
     </Sheet>
   );
 }
@@ -538,9 +588,11 @@ function StatusPill({ status }) {
 function TargetCard({ plan, index, days, today, onEdit, onDelete }) {
   const { t, q, date } = usePortalLang();
   const tg = plan.targets[index];
+  const amount = useAmount();
   const p = targetProgress(plan, days, index, today);
   const name = describeTarget(tg);
-  const unit = (n) => t(amountWord(tg.mode, n));
+  const share = tg.by ? targetShare(plan, { ...tg, start: tg.start || plan.startDate }) : null;
+  const each = share?.days ? amountRange(amount, p.unit, share.least, share.most) : amount(p.unit, tg.perDay || 0);
   const label = t("Target {n}", { n: index + 1 });
   return (
     <section className={`mp-card mp-target ${p.reached ? "mp-target-reached" : ""}`} aria-label={`${label}: ${q(name.main)}`}>
@@ -555,22 +607,22 @@ function TargetCard({ plan, index, days, today, onEdit, onDelete }) {
       <div className="mp-target-body">
         <div className="mp-facts">
           <div className="mp-fact"><span>{t("Finish by")}</span><b>{tg.by ? date(tg.by, "wdm") : "—"}</b></div>
-          <div className="mp-fact"><span>{t("Each day")}</span><b>{tg.perDay} {unit(tg.perDay)}</b></div>
+          <div className="mp-fact"><span>{t("Each day")}</span><b>{each}</b></div>
           <div className="mp-fact"><span>{t("Study days left")}</span><b>{p.reached || p.daysLeft == null ? "—" : p.daysLeft}</b></div>
         </div>
         <div className="mp-progress">
-          <div className="mp-progress-head"><span><b dir="ltr">{p.done} / {p.total}</b> {unit(p.total)}</span><b>{p.percent}%</b></div>
+          <div className="mp-progress-head"><span>{t("{done} of {total} done", { done: amount(p.unit, p.done), total: amount(p.unit, p.total) })}</span><b>{p.percent}%</b></div>
           <div className="mp-bar" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent}><div style={{ width: `${p.percent}%` }} /></div>
         </div>
-        {p.status === "behind" && <div className="mp-alert mp-alert-behind">{t("A little behind. Memorise {n} {unit} a day from now to finish on time.", { n: p.needNow, unit: unit(p.needNow) })}</div>}
-        {p.status === "late" && <div className="mp-alert mp-alert-late">{t("The finish day has passed. {n} {unit} still to go: change the target to set a new day.", { n: p.left, unit: unit(p.left) })}</div>}
+        {p.status === "behind" && <div className="mp-alert mp-alert-behind">{t("A little behind ({n} not ticked). Memorise about {each} a day from now to finish on time.", { n: amount(p.unit, p.behindBy), each: amount(p.unit, p.needNow) })}</div>}
+        {p.status === "late" && <div className="mp-alert mp-alert-late">{t("The finish day has passed. {left} still to go: change the target to set a new day.", { left: amount(p.unit, p.left) })}</div>}
         {p.reached && <div className="mp-alert mp-alert-reached">{t("Target reached. MashaAllah! Set your next target below.")}</div>}
         {!p.reached && p.checkpoints.length > 0 && (
           <>
             <p className="mp-kicker" style={{ marginTop: 16 }}>{t("Where you'll be")}</p>
             <ol className="mp-checks">
               {p.checkpoints.map((c) => {
-                const at = describePosition(tg.mode, c.upTo, "end");
+                const at = describeReach(p.unit, c.upTo);
                 return (
                   <li key={c.date} className={`mp-check ${c.ticked ? "mp-check-ticked" : ""} ${c.finish ? "mp-check-finish" : ""}`}>
                     <span className="mp-dot" aria-hidden="true">{c.ticked ? <Check size={14} strokeWidth={3} /> : c.finish ? <Flag size={12} /> : null}</span>
@@ -583,7 +635,7 @@ function TargetCard({ plan, index, days, today, onEdit, onDelete }) {
                 );
               })}
             </ol>
-            {p.plannedEnd != null && p.plannedEnd < tg.to && <p className="mp-muted" style={{ margin: "8px 0 0" }}>{t("This month ends before the target. {n} {unit} will be left.", { n: tg.to - p.plannedEnd, unit: unit(tg.to - p.plannedEnd) })}</p>}
+            {p.unplanned > 0 && p.plannedEnd != null && <p className="mp-muted" style={{ margin: "8px 0 0" }}>{t("This month ends before the target. {left} will be left.", { left: amount(p.unit, p.unplanned) })}</p>}
           </>
         )}
         <div className="mp-target-foot">
@@ -599,11 +651,12 @@ function TargetCard({ plan, index, days, today, onEdit, onDelete }) {
 // A day's targets in words.
 function useDayText() {
   const { t, q } = usePortalLang();
+  const amount = useAmount();
   return useCallback((d) => {
     const parts = [];
     if (d.newPart) {
       const p = describePortion(d.newPart.mode, d.newPart.from, d.newPart.to);
-      parts.push({ key: "new", Icon: BookOpenText, label: t("New Hifz"), main: [q(p.main)], sub: `${q(p.sub)} · ${d.newPart.amount} ${t(amountWord(d.newPart.mode, d.newPart.amount))}`, changed: d.newPart.changed });
+      parts.push({ key: "new", Icon: BookOpenText, label: t("New Hifz"), badge: amount(d.newPart.mode, d.newPart.amount), main: [q(p.main)], sub: q(p.sub), changed: d.newPart.changed });
     }
     if (d.muraja.length) {
       const main = [], sub = [];
@@ -614,7 +667,7 @@ function useDayText() {
       parts.push({ key: "muraja", Icon: RotateCw, label: t("Muraja'ah"), main, sub: sub.join(" · "), changed: d.muraja.some((m) => m.changed) });
     }
     return parts;
-  }, [t, q]);
+  }, [t, q, amount]);
 }
 
 // ---------- the page ----------
@@ -673,14 +726,14 @@ export default function MyHifzPlan({ repo }) {
     change({ ...plan, done });
   };
   const saveTarget = async (index, target, restDays, startDate) => {
-    const base = plan || { startDate, restDays, targets: [], muraja: carried?.muraja || null, days: {}, done: {} };
+    const base = plan || { v: 2, startDate, restDays, targets: [], muraja: carried?.muraja || null, days: {}, done: {} };
     const targets = [...base.targets];
     const old = index != null ? targets[index] : null;
     if (index != null) targets[index] = target; else targets.push(target);
     targets.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
-    // A target counted another way: its days' own new lessons no longer fit.
+    // A target counted another way (ayahs ⇄ lines): its days' own new lessons no longer fit.
     const ownDays = { ...(base.days || {}) };
-    if (old && old.mode !== target.mode) {
+    if (old && unitOf(old.mode) !== unitOf(target.mode)) {
       for (const [d, own] of Object.entries(ownDays)) {
         if (d < old.start || own.newFrom == null) continue;
         const rest = { ...own };
@@ -717,11 +770,12 @@ export default function MyHifzPlan({ repo }) {
     </div>
   );
   const privateNote = <p className="mp-muted mp-private"><Lock size={13} aria-hidden="true" />{t("Your own plan. Only you can see it.")}</p>;
-  const activeMode = (d) => [...(plan?.targets || [])].reverse().find((x) => (x.start || plan.startDate) <= d)?.mode;
+  // The unit a day's own new lesson is given in: ayahs, or lines for a page or line target.
+  const activeUnit = (d) => { const m = [...(plan?.targets || [])].reverse().find((x) => (x.start || plan.startDate) <= d)?.mode; return m && unitOf(m); };
   const sheets = sheet && (
     sheet.kind === "target" ? <TargetForm plan={plan || carried} index={sheet.index} month={month} today={today} start={sheet.start} onSave={(tg, rd, sd) => saveTarget(sheet.index, tg, rd, sd)} onClose={closeSheet} />
     : sheet.kind === "muraja" ? <MurajaForm plan={plan} onSave={(m) => saveNow({ ...plan, muraja: m })} onClose={closeSheet} />
-    : <DayForm plan={plan} day={sheet.day} mode={sheet.day.newPart?.mode || activeMode(sheet.day.date)} onSave={(own) => saveDay(sheet.day, own)} onClose={closeSheet} />
+    : <DayForm plan={plan} day={sheet.day} mode={sheet.day.newPart?.mode || activeUnit(sheet.day.date)} onSave={(own) => saveDay(sheet.day, own)} onClose={closeSheet} />
   );
 
   if (plan === undefined) return <div className="mp"><style>{CSS}</style><section className="mp-card">{head}<p className="mp-muted" style={{ marginTop: 12 }}>{t("Loading…")}</p></section></div>;
