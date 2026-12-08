@@ -15,6 +15,7 @@ const SIGN_IN = "Sign in";
 const MENU = "Menu and header";
 const HOME = "Dashboard";
 const HIFZ = "Hifz";
+const PLAN = "My Hifz Plan";
 const THILAWA = "Thilawa";
 const MUSHAF = "Mushaf";
 const FEES = "Attendance and fees";
@@ -22,7 +23,7 @@ const EXAMS = "Exams and notifications";
 const HADITH = "Hadith";
 const WORDS = "Quran words and dates";
 
-export const PORTAL_GROUPS = [SIGN_IN, MENU, HOME, HIFZ, THILAWA, MUSHAF, FEES, EXAMS, HADITH, WORDS];
+export const PORTAL_GROUPS = [SIGN_IN, MENU, HOME, HIFZ, PLAN, THILAWA, MUSHAF, FEES, EXAMS, HADITH, WORDS];
 
 const HADITH_HINT = "Hadith translation: please check it carefully against an approved Dhivehi translation.";
 
@@ -416,6 +417,71 @@ export const PORTAL_STRINGS = [
   s(HADITH, "Whoever reads a letter from the Book of Allah receives a reward for it, and the reward is multiplied by ten. I do not say that Alif-Lam-Mim is one letter: Alif is a letter, Lam is a letter and Mim is a letter.",
     "ﷲ ގެ ފޮތުން އަކުރެއް ކިޔާ މީހަކަށް، އެއަށް ހެޔޮ ޢަމަލެއް ލިބޭނެއެވެ. އަދި ހެޔޮ ޢަމަލަކީ އެފަދަ ދިހަ ހެޔޮ ޢަމަލެވެ. އަލިފް ލާމް މީމް އަކީ އެއް އަކުރެއް ކަމަށް އަހުރެން ނުބުނަމެވެ. އަލިފަކީ އަކުރެކެވެ. ލާމަކީ އަކުރެކެވެ. މީމަކީ އަކުރެކެވެ.", HADITH_HINT),
   s(HADITH, "( Sunan at-Tirmidhi 2910 )", "( ސުނަން އައްތިރްމިޛީ 2910 )"),
+
+  // ---------- My Hifz Plan (the student's own plan) ----------
+  s(PLAN, "My Hifz Plan", "އަމިއްލަ ހިފްޒު ޕްލޭން", "Menu entry and page title: the student's own monthly plan."),
+  s(PLAN, "Your own plan. Only you can see it.", "ތިބާގެ އަމިއްލަ ޕްލޭން. މިއީ ހަމައެކަނި ތިބާއަށް ފެންނަ ޕްލޭނެކެވެ."),
+  s(PLAN, "Plan your month", "މަހުގެ ޕްލޭން ހައްދަވާ"),
+  s(PLAN, "Choose how much to memorise each day and your Muraja'ah. Then tick each day's targets when you finish them.", "ކޮންމެ ދުވަހަކު ހިފްޒުކުރާނެ މިންވަރާއި މުރާޖަޢާ ކަނޑައަޅުއްވާ. ދެން ކޮންމެ ދުވަހެއްގެ ލަނޑުދަނޑިތައް ނިންމަވާއިރު ފާހަގަ ކުރައްވާ."),
+  s(PLAN, "Make my plan", "ޕްލޭން ހައްދަވާ"),
+  s(PLAN, "Plan for {month}", "{month} ގެ ޕްލޭން"),
+  s(PLAN, "Carried on from where last month's plan ends. Change anything you like.", "ފާއިތުވި މަހުގެ ޕްލޭން ނިމުނު ތަނުން ކުރިއަށް ގެންދެވިފައި. ބޭނުންފުޅު އެއްޗެއް ބަދަލުކުރެވޭނެ."),
+  s(PLAN, "Memorise new each day", "ކޮންމެ ދުވަހަކު އައު ހިފްޒު"),
+  s(PLAN, "Count it by", "ގުނާނީ", "Followed by the choices Ayah / Line / Page."),
+  s(PLAN, "Line", "ސަތުރު"),
+  s(PLAN, "ayah", "އާޔަތް"),
+  s(PLAN, "ayahs", "އާޔަތް"),
+  s(PLAN, "Start from", "ފަށާނީ"),
+  s(PLAN, "Finish at", "ނިންމާނީ"),
+  s(PLAN, "How much each day", "ކޮންމެ ދުވަހަކު ކިހާވަރެއް"),
+  s(PLAN, "You'll reach the finish on {date}, in sha Allah.", "އިންޝާﷲ، {date} ގައި ނިންމޭނެ."),
+  s(PLAN, "This month covers {n} study days. {left} {unit} will be left for next month.", "މި މަހު ކިޔަވާ ދުވަސް {n}. ދެން އަންނަ މަހަށް {left} {unit} ބާކީ ވާނެ.", "{unit} is ayahs, lines or pages."),
+  s(PLAN, "Muraja'ah", "މުރާޖަޢާ"),
+  s(PLAN, "Muraja'ah each day", "ކޮންމެ ދުވަހަކު މުރާޖަޢާ"),
+  s(PLAN, "Revise from page", "މުރާޖަޢާ ފަށާނީ ޞަފްޙާ"),
+  s(PLAN, "To page", "ނިންމާނީ ޞަފްޙާ"),
+  s(PLAN, "Pages each day", "ކޮންމެ ދުވަހަކު ޞަފްޙާ"),
+  s(PLAN, "Each day carries on from the day before, and starts again from the first page when it reaches the last.", "ކޮންމެ ދުވަހަކު ކުރީ ދުވަހު ނިމުނު ތަނުން ކުރިއަށް ދާނެ. އެންމެ ފަހު ޞަފްޙާއަށް ދިޔުމުން އަލުން ފުރަތަމަ ޞަފްޙާއިން ފަށާނެ."),
+  s(PLAN, "Also revise yesterday's lesson", "އިއްޔެގެ ދަރުސްވެސް މުރާޖަޢާ ކުރާނަން"),
+  s(PLAN, "Yesterday's lesson", "އިއްޔެގެ ދަރުސް"),
+  s(PLAN, "Start the plan on", "ޕްލޭން ފަށާ ދުވަސް"),
+  s(PLAN, "Rest days (nothing planned)", "ބަންދު ދުވަސްތައް (އެއްވެސް ކަމެއް ނެތް)"),
+  s(PLAN, "Save plan", "ޕްލޭން ސޭވް ކުރޭ"),
+  s(PLAN, "Choose New Hifz, Muraja'ah or both.", "އައު ހިފްޒު، މުރާޖަޢާ، ނުވަތަ ދެކަމަށްވެސް ހޮއްވަވާ."),
+  s(PLAN, "Choose a start day in this month.", "މި މަހުގެ ތެރެއިން ފަށާ ދުވަހެއް ހޮއްވަވާ."),
+  s(PLAN, "Choose ayah, line or page.", "އާޔަތް، ސަތުރު ނުވަތަ ޞަފްޙާ ހޮއްވަވާ."),
+  s(PLAN, "Choose how much to memorise each day.", "ކޮންމެ ދުވަހަކު ހިފްޒުކުރާނެ މިންވަރު ހޮއްވަވާ."),
+  s(PLAN, "Choose where to start and where to finish.", "ފަށާނެ ތަނާއި ނިންމާނެ ތަން ހޮއްވަވާ."),
+  s(PLAN, "The finish must come after the start.", "ނިންމާ ތަން އޮންނަންވާނީ ފަށާ ތަނުގެ ފަހުން."),
+  s(PLAN, "Choose the pages to revise.", "މުރާޖަޢާ ކުރާނެ ޞަފްޙާތައް ހޮއްވަވާ."),
+  s(PLAN, "Choose how many pages to revise each day.", "ކޮންމެ ދުވަހަކު މުރާޖަޢާ ކުރާނެ ޞަފްޙާގެ އަދަދު ހޮއްވަވާ."),
+  s(PLAN, "Couldn't save. Check your internet and try again.", "ސޭވް ނުވި. އިންޓަނެޓް ޗެކްކޮށްލައްވައި އަލުން މަސައްކަތް ކޮށްލައްވާ."),
+  s(PLAN, "Couldn't load your plan. Check your internet and try again.", "ޕްލޭން ނުފެނުނު. އިންޓަނެޓް ޗެކްކޮށްލައްވައި އަލުން މަސައްކަތް ކޮށްލައްވާ."),
+  s(PLAN, "Edit plan", "ޕްލޭން ބަދަލުކުރޭ"),
+  s(PLAN, "Delete", "ފޮހެލާ"),
+  s(PLAN, "Delete this month's plan?", "މި މަހުގެ ޕްލޭން ފޮހެލަންވީތޯ؟"),
+  s(PLAN, "Your plan and ticks for {month} will be removed.", "{month} ގެ ޕްލޭނާއި ފާހަގަތައް ފޮހެވިގެން ދާނެ."),
+  s(PLAN, "each day", "ކޮންމެ ދުވަހަކު", "As in \"5 ayahs · each day\"."),
+  s(PLAN, "Days done", "ނިންމި ދުވަސް"),
+  s(PLAN, "{done} of {total}", "{total} އިން {done}"),
+  s(PLAN, "{n} day in a row", "ގޮތަށް {n} ދުވަސް", "Days in a row with every target ticked."),
+  s(PLAN, "{n} days in a row", "ގޮތަށް {n} ދުވަސް", "Days in a row with every target ticked."),
+  s(PLAN, "Today's targets", "މިއަދުގެ ލަނޑުދަނޑިތައް"),
+  s(PLAN, "Rest day. Nothing planned today.", "ބަންދު ދުވަސް. މިއަދު އެއްވެސް ކަމެއް ނެތް."),
+  s(PLAN, "Nothing planned today.", "މިއަދު އެއްވެސް ކަމެއް ނެތް."),
+  s(PLAN, "All done for today. MashaAllah!", "މިއަދުގެ ހުރިހާ ކަމެއް ނިމިއްޖެ. މާޝާﷲ!"),
+  s(PLAN, "Every day", "ކޮންމެ ދުވަހެއް", "Heading of the list of the month's days."),
+  s(PLAN, "Rest day", "ބަންދު ދުވަސް"),
+  s(PLAN, "Missed", "ނުނިމި ދިޔަ", "A past day whose targets were not all ticked."),
+  s(PLAN, "Changed", "ބަދަލުކުރެވިފައި", "A day the student changed by hand."),
+  s(PLAN, "You can tick a day once it comes.", "ދުވަސް އައުމުން ފާހަގަ ކުރެވޭނެ."),
+  s(PLAN, "New Hifz target reached. MashaAllah!", "އައު ހިފްޒުގެ ލަނޑުދަނޑި ހާޞިލުވެއްޖެ. މާޝާﷲ!"),
+  s(PLAN, "Nothing planned.", "އެއްވެސް ކަމެއް ނެތް."),
+  s(PLAN, "Change this day", "މި ދުވަސް ބަދަލުކުރޭ"),
+  s(PLAN, "Make it a rest day", "ބަންދު ދުވަހަކަށް ހަދާ"),
+  s(PLAN, "The days after this one carry on from where it ends.", "މީގެ ފަހުގެ ދުވަސްތައް ކުރިއަށް ދާނީ މި ދުވަސް ނިމޭ ތަނުން."),
+  s(PLAN, "Save day", "ދުވަސް ސޭވް ކުރޭ"),
+  s(PLAN, "Use the plan for this day", "މި ދުވަހަށް ޕްލޭން ބޭނުންކުރޭ", "Undo the changes made to this one day."),
 
   // ---------- Quran words and dates ----------
   s(WORDS, "page", "ޞަފްޙާ", "Also used inside page ranges such as “page 45 – 46”."),

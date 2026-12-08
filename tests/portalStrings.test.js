@@ -10,7 +10,7 @@ import { EXAM_TYPES } from "../src/exams/questions.js";
 const FILES = [
   "src/StudentPortal.jsx", "src/StudentHome.jsx", "src/MobileTabBar.jsx", "src/StudentRecords.jsx", "src/HifzTracker.jsx",
   "src/thilawa/ThilawaHome.jsx", "src/thilawa/ThilawaStudent.jsx", "src/thilawa/ClassThilawa.jsx", "src/thilawa/MushafPage.jsx",
-  "src/thilawa/LettersPanel.jsx", "src/exams/ExamUI.jsx", "src/notifications/NotificationBell.jsx",
+  "src/thilawa/LettersPanel.jsx", "src/exams/ExamUI.jsx", "src/notifications/NotificationBell.jsx", "src/MyHifzPlan.jsx",
 ];
 
 // The string literals in the first argument of each t( / tr( call.
@@ -46,6 +46,10 @@ const FROM_DATA = [
   "done", "today", "still to come", "missed", "Present", "Absent", "Rescheduled", "Cancelled", "Waiting for check", "Verified", "Rejected",
   "Dashboard", "Hifz Tracker", "Hifz progress", "Class", "Teacher's Reading", "Free Reading", "Thilawa progress", "Check my Reading", "Attendance", "Exams", "Finance",
   "page", "pages", "line", "lines", "Juz", "Ayah",
+  // My Hifz Plan: the menu entry, its units and its checks (src/hifz/myPlan.js).
+  "My Hifz Plan", "ayah", "ayahs", "Line",
+  "Choose ayah, line or page.", "Choose how much to memorise each day.", "Choose where to start and where to finish.",
+  "The finish must come after the start.", "Choose the pages to revise.", "Choose how many pages to revise each day.",
   "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
   "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
 ];

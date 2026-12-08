@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
-import { BookOpen, BookOpenText, Flame, LayoutDashboard, LogOut, ContactRound, Lock, CalendarCheck, Wallet, BookOpenCheck, ListChecks, BookMarked, Presentation, Eye, EyeOff, FileText, Play, PenLine, RotateCw, CheckCircle2, LineChart, Mic } from "lucide-react";
+import { BookOpen, BookOpenText, Flame, LayoutDashboard, LogOut, ContactRound, Lock, CalendarCheck, Wallet, BookOpenCheck, ListChecks, BookMarked, Presentation, Eye, EyeOff, FileText, Play, PenLine, RotateCw, CheckCircle2, LineChart, Mic, CalendarDays } from "lucide-react";
 import { TP, TP_SHARED_STYLES, TP_LOGO_FULL_WHITE_URL } from "./shared.jsx";
 import { supabase } from "./supabaseClient.js";
 import CheckMyReading, { hifzReadingTasks } from "./checkReading/CheckMyReading.jsx";
@@ -11,7 +11,7 @@ import { pageToUnit, describeRange } from "./hifz/quran.js";
 import { addDays } from "./hifz/engine.js";
 import { useMotivation, motivationTextProps, MOTIVATION_FONT_CSS } from "./MotivationAdmin.jsx";
 import { TOTAL_AYAHS } from "./hifz/ayahs.js";
-import { maldivesToday } from "./dates.js";
+import { maldivesToday, maldivesMonth } from "./dates.js";
 import { hideSplash } from "./splash.jsx";
 import AuthShell from "./AuthShell.jsx";
 import { StudentExams } from "./exams/ExamUI.jsx";
@@ -26,6 +26,9 @@ import { createSupabaseThilawaRepo, createThilawaMemoryStore, createMemoryThilaw
 import { StudentClassReading, TeacherClassPanel, useClassThilawa } from "./thilawa/ClassThilawa.jsx";
 import { hasProgram, classProgram } from "./thilawa/programs.jsx";
 import { PortalLangProvider, PortalDir, PortalLangSwitch, usePortalLang } from "./portalLang.jsx";
+import MyHifzPlan from "./MyHifzPlan.jsx";
+import { createSupabasePlanRepo, createMemoryPlanRepo } from "./hifz/myPlanRepo.js";
+import { ayahNumberOf, monthDays } from "./hifz/myPlan.js";
 
 // The teacher screens are only shown in the demo, so they load when it opens.
 const TeacherHifzStudent = lazy(() => import("./hifz/HifzTeacher.jsx").then((m) => ({ default: m.TeacherHifzStudent })));
@@ -48,6 +51,7 @@ const DEMO = ["localhost", "127.0.0.1"].includes(window.location.hostname) && ne
 const hifzDemoStore = createHifzMemoryStore();
 const thilawaDemoStore = createThilawaMemoryStore();
 const classDemoStore = createClassMemoryStore();
+const planDemoStore = new Map();
 // Sample teacher data for the demo, so every Thilawa screen has something to show.
 if (DEMO) {
   const t = createMemoryThilawaRepo(thilawaDemoStore, "demo", { teacherId: "demo-teacher" });
@@ -86,6 +90,20 @@ if (DEMO) {
     { taskDate: today, activity: "long", start: pageToUnit(582), end: pageToUnit(584), notes: "" },
   ]);
   h.addMistake({ page: 582, line: 3, verseKey: "78:2", position: 2, wordText: "ٱلنَّبَإِ", taskId: null });
+  // My Hifz Plan: this month from the 1st, Al-Mulk 1 → Al-Qalam 52, 5 ayahs a
+  // day, Friday off. Every day before today is ticked except one missed day
+  // (three days ago) and one with only the new lesson done (two days ago).
+  const month = maldivesMonth();
+  const done = {};
+  for (const d of monthDays(month).filter((d) => d < today)) done[d] = { new: true, muraja: true };
+  delete done[addDays(today, -3)];
+  if (done[addDays(today, -2)]) done[addDays(today, -2)] = { new: true };
+  planDemoStore.set(month, {
+    startDate: `${month}-01`, restDays: [5],
+    newHifz: { mode: "ayah", perDay: 5, from: ayahNumberOf(67, 1), to: ayahNumberOf(68, 52) },
+    muraja: { fromPage: 582, toPage: 604, perDay: 2, withYesterday: true },
+    days: {}, done,
+  });
 }
 
 // Counts a number up from 0 (eases out). Shows the final value straight away
@@ -317,6 +335,8 @@ const NAV = [
   { key: "dashboard", label: "Dashboard", Icon: LayoutDashboard },
   { key: "hifz", label: "Hifz Tracker", Icon: BookOpenText, program: "hifz" },
   { key: "hifz-progress", label: "Hifz progress", Icon: LineChart, program: "hifz" },
+  // The student's own plan (not shared with teachers), for every student.
+  { key: "my-plan", label: "My Hifz Plan", Icon: CalendarDays },
   { key: "thilawa-class", label: "Class", Icon: BookOpen, program: "thilawa" },
   { key: "thilawa-assigned", label: "Teacher's Reading", Icon: ListChecks, program: "thilawa" },
   { key: "thilawa-free", label: "Free Reading", Icon: BookMarked, program: "thilawa" },
@@ -418,6 +438,8 @@ function StudentPortalScreens() {
     if (!student || !hasProgram(student, "hifz")) return null;
     return DEMO ? createMemoryHifzRepo(hifzDemoStore, student.id, { asStudent: true }) : createSupabaseHifzRepo(supabase, student.id);
   }, [student]);
+  // My Hifz Plan: the student's own month plans.
+  const planRepo = useMemo(() => (!student ? null : DEMO ? createMemoryPlanRepo(planDemoStore) : createSupabasePlanRepo(supabase, student.id)), [student]);
   // Kept fresh live (teacher's changes) for the dashboard and header streak.
   const { state: summary, refresh: refreshHifz } = useHifz(repo);
 
@@ -763,6 +785,7 @@ function StudentPortalScreens() {
             </section>
           </HifzProgress>
         )}
+        {view === "my-plan" && planRepo && <MyHifzPlan repo={planRepo} />}
         {view === "thilawa-class" && doesThilawa && <StudentClassReading classRepo={classRepo} data={thilawa} onGo={setView} />}
         {view === "thilawa" && doesThilawa && <ThilawaTracker data={thilawa} />}
         {view === "thilawa-assigned" && doesThilawa && <AssignedReading repo={thilawaRepo} data={thilawa} refresh={refreshThilawa} />}
