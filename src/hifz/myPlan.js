@@ -19,9 +19,14 @@
 //     perDay: ayahs or lines a day (lines for a page target too), used only
 //     for a target with no finish day, or past it.
 //     A target runs until it's reached or the next target starts.
-//   muraja: { fromPage, toPage, perDay, withYesterday } | null
-//     perDay pages a day, going round from fromPage to toPage and starting
-//     again; withYesterday adds the last study day's new lesson.
+//   muraja: { source, fromPage, toPage, ranges, perDay, withYesterday, withNew } | null
+//     The pages to revise: source "memorised" all the pages memorised in the
+//     Hifz tracker (ranges: [[562, 569], [582, 604]], kept as they were when
+//     saved; the screen passes in today's), or "pages" fromPage to toPage.
+//     withNew (on unless false): each page of New Hifz joins them the day
+//     after it's finished, so the Muraja'ah keeps up with the Hifz.
+//     perDay pages a day, going round them and starting again; withYesterday
+//     adds the last study day's new lesson.
 //   days: { "2026-12-10": { rest, newFrom, newTo, murFrom, murTo } }
 //     one day changed by hand: a rest day, or its own new lesson (ayahs, or
 //     lines for a page or line target) or Muraja'ah. The days after a changed
@@ -164,7 +169,9 @@ export function checkTarget(t) {
 }
 export function checkMuraja(m) {
   if (!m) return "";
-  if (!Number.isInteger(m.fromPage) || !Number.isInteger(m.toPage) || m.fromPage < 1 || m.toPage > TOTAL_PAGES || m.toPage < m.fromPage) return "Choose the pages to revise.";
+  if (m.source === "memorised") {
+    if (!Array.isArray(m.ranges) || !m.ranges.length) return "Choose the pages to revise.";
+  } else if (!Number.isInteger(m.fromPage) || !Number.isInteger(m.toPage) || m.fromPage < 1 || m.toPage > TOTAL_PAGES || m.toPage < m.fromPage) return "Choose the pages to revise.";
   if (!Number.isInteger(m.perDay) || m.perDay < 1 || m.perDay > 40) return "Choose how many pages to revise each day.";
   return "";
 }
@@ -219,15 +226,48 @@ export function targetShare(plan, t) {
   return { unit: r.unit, total, days, least: each.length ? Math.min(...each) : 0, most: each.length ? Math.max(...each) : 0 };
 }
 
-// Days of the Muraja'ah going round [fromPage, toPage]: the k-th study day's
-// pages, as one or two page ranges (two when it comes back to the start).
-export function murajaPages(m, k) {
-  const len = m.toPage - m.fromPage + 1;
-  const per = Math.min(m.perDay, len);
-  const first = m.fromPage + ((k * per) % len);
-  const last = first + per - 1;
-  if (last <= m.toPage) return [[first, last]];
-  return [[first, m.toPage], [m.fromPage, m.fromPage + (last - m.toPage) - 1]];
+// ---------- Muraja'ah pages ----------
+
+const UNITS_PER_PAGE = LINES_PER_PAGE * UNITS_PER_LINE;
+const pageOfUnit = (u) => Math.floor(u / UNITS_PER_PAGE) + 1;
+
+// Pages ⇄ page ranges: [3, 4, 5, 9] ⇄ [[3, 5], [9, 9]] (in the order given).
+export function pageRanges(pages) {
+  const out = [];
+  for (const p of pages) {
+    const last = out[out.length - 1];
+    if (last && p === last[1] + 1) last[1] = p; else out.push([p, p]);
+  }
+  return out;
+}
+export function pagesOf(ranges) {
+  const set = new Set();
+  for (const [a, b] of ranges || []) for (let p = a; p <= b; p++) set.add(p);
+  return [...set].sort((x, y) => x - y);
+}
+// The Hifz tracker's memorised half-line ranges ([start, end)) → the pages
+// they reach into, so the last page memorised is in even when it isn't whole.
+export function unitsToPages(unitRanges) {
+  const set = new Set();
+  for (const [s, e] of unitRanges || []) if (e > s) for (let p = pageOfUnit(s); p <= pageOfUnit(e - 1); p++) set.add(p);
+  return [...set].sort((x, y) => x - y);
+}
+
+// The pages a Muraja'ah goes round, before any New Hifz joins them.
+export function murajaBase(m, memorised) {
+  if (m.source === "memorised") return memorised?.length ? memorised : pagesOf(m.ranges);
+  return pagesOf([[m.fromPage, m.toPage]]);
+}
+
+// The next `n` pages of `pool` (sorted) after page `last`, going back to the
+// start at the end: { pages, last }.
+export function murajaTake(pool, last, n) {
+  if (!pool.length) return { pages: [], last };
+  let i = last == null ? 0 : pool.findIndex((p) => p > last);
+  if (i < 0) i = 0;
+  const pages = [];
+  for (let k = 0; k < Math.min(n, pool.length); k++) pages.push(pool[(i + k) % pool.length]);
+  return { pages, last: pages[pages.length - 1] };
 }
 
 // The targets as planDays runs them: in their unit (ayahs or lines), with
@@ -252,7 +292,9 @@ function runTargets(plan, month) {
 //   newPart: { target, mode, from, to, amount, changed } or null
 //     mode is the unit: "ayah", or "line" for page and line targets
 //   muraja: [{ kind: "pages", from, to } | { kind: "yesterday", from, to, mode }]
-export function planDays(rawPlan, month) {
+// opts.memorised: the pages memorised in the Hifz tracker now (for a
+// Muraja'ah of "memorised" pages).
+export function planDays(rawPlan, month, opts = {}) {
   const plan = normalizePlan(rawPlan);
   const dates = monthDays(month);
   if (!plan) return dates.map((date) => ({ date, state: "before", isRest: false, newPart: null, muraja: [], done: {}, own: {} }));
@@ -260,8 +302,23 @@ export function planDays(rawPlan, month) {
   const m = plan.muraja && !checkMuraja(plan.muraja) ? plan.muraja : null;
   // Each target: where it has got to, and the stretch of days it is being shared out over.
   const run = targets.map((t) => ({ cursor: t.from, share: null }));
-  let studyIndex = 0;
   let lastNew = null;
+  // Muraja'ah: its pages, the last one revised, and the New Hifz pages
+  // finished so far (they join the day after).
+  const base = m ? murajaBase(m, opts.memorised) : [];
+  const learned = new Set();
+  const covered = new Map();
+  let murLast = null;
+  const learn = (t, part) => {
+    const tu = portionUnits(t.unit, t.from, t.to);
+    const pu = portionUnits(part.mode, part.from, part.to);
+    for (let p = pageOfUnit(pu.start); p <= pageOfUnit(pu.end - 1); p++) {
+      const ps = Math.max((p - 1) * UNITS_PER_PAGE, tu.start), pe = Math.min(p * UNITS_PER_PAGE, tu.end);
+      const gs = Math.max(ps, pu.start), ge = Math.min(pe, pu.end);
+      if (ge > gs) covered.set(p, (covered.get(p) || 0) + (ge - gs));
+      if (pe > ps && (covered.get(p) || 0) >= pe - ps) learned.add(p);
+    }
+  };
   return dates.map((date) => {
     const own = plan.days?.[date] || {};
     const done = plan.done?.[date] || {};
@@ -272,6 +329,7 @@ export function planDays(rawPlan, month) {
     let j = -1;
     targets.forEach((x, k) => { if (x.start <= date) j = k; });
     let newPart = null;
+    const finished = [...learned]; // pages finished before today
     if (j >= 0) {
       const t = targets[j];
       const s = run[j];
@@ -296,11 +354,30 @@ export function planDays(rawPlan, month) {
 
     const muraja = [];
     if (m?.withYesterday && lastNew) muraja.push({ kind: "yesterday", mode: lastNew.mode, from: lastNew.from, to: lastNew.to });
+    let planned = [];
+    if (m) {
+      const pool = m.withNew === false ? base : [...new Set([...base, ...finished])].sort((x, y) => x - y);
+      const took = murajaTake(pool, murLast, m.perDay);
+      planned = took.pages;
+      murLast = took.last;
+    }
     if (Number.isInteger(own.murFrom) && Number.isInteger(own.murTo)) muraja.push({ kind: "pages", from: own.murFrom, to: own.murTo, changed: true });
-    else if (m) for (const [from, to] of murajaPages(m, studyIndex)) muraja.push({ kind: "pages", from, to });
+    else {
+      // Pages just memorised in this plan are shown apart, marked fresh.
+      const isFresh = (p) => !base.includes(p);
+      for (const [from, to] of pageRanges(planned).flatMap(([a, b]) => {
+        const out = [];
+        for (let p = a; p <= b; p++) {
+          const last = out[out.length - 1];
+          if (last && isFresh(p) === isFresh(last[0])) last[1] = p; else out.push([p, p]);
+        }
+        return out;
+      })) muraja.push({ kind: "pages", from, to, ...(isFresh(from) ? { fresh: true } : {}) });
+    }
 
-    studyIndex += 1;
-    if (newPart) lastNew = newPart;
+    // Yesterday's lesson: the last study day's, only when it had one.
+    lastNew = newPart;
+    if (newPart && j >= 0) learn(targets[j], newPart);
     return { date, state: "study", isRest: false, newPart, muraja, done, own };
   });
 }

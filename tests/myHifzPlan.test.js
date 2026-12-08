@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  planDays, planStats, targetProgress, nextTargetStart, continuePlan, targetShare, shareOut, studyDates, normalizePlan, monthDays, shiftMonth, murajaPages,
-  describePortion, describePosition, describeTarget, describeMuraja, describeReach, convertPosition, checkTarget, dayFinished, lineOf, pageLineOf, ayahNumberOf, weekday,
+  planDays, planStats, targetProgress, nextTargetStart, continuePlan, targetShare, shareOut, studyDates, normalizePlan, monthDays, shiftMonth, murajaTake, pageRanges, pagesOf, unitsToPages,
+  describePortion, describePosition, describeTarget, describeMuraja, describeReach, convertPosition, checkTarget, checkMuraja, dayFinished, lineOf, pageLineOf, ayahNumberOf, weekday,
   amountText, unitRange,
 } from "../src/hifz/myPlan.js";
+import { pageToUnit } from "../src/hifz/quran.js";
 import { createMemoryPlanRepo, createSupabasePlanRepo } from "../src/hifz/myPlanRepo.js";
 
 // December 2026: the 1st is a Tuesday; the 4th, 11th, 18th and 25th are Fridays.
@@ -143,15 +144,48 @@ test("a day changed by hand: the days after share out what is left", () => {
 });
 
 test("Muraja'ah goes round its pages, with yesterday's lesson", () => {
-  const m = { fromPage: 582, toPage: 586, perDay: 2, withYesterday: true };
-  assert.deepEqual(murajaPages(m, 0), [[582, 583]]);
-  assert.deepEqual(murajaPages(m, 2), [[586, 586], [582, 582]]);
+  assert.deepEqual(murajaTake([582, 583, 584, 585, 586], null, 2), { pages: [582, 583], last: 583 });
+  assert.deepEqual(murajaTake([582, 583, 584, 585, 586], 585, 2), { pages: [586, 582], last: 582 });
+  assert.deepEqual(pageRanges([586, 582, 583]), [[586, 586], [582, 583]]);
+  const m = { fromPage: 582, toPage: 586, perDay: 2, withYesterday: true, withNew: false };
   const days = planDays(base({ targets: [target({ mode: "page", perDay: 15, from: 10, to: 20 })], muraja: m }), DEC);
   assert.equal(days[0].muraja.length, 1);
   assert.deepEqual(days[1].muraja[0], { kind: "yesterday", mode: "line", from: lineOf(10, 1), to: lineOf(10, 15) });
+  assert.deepEqual(days[2].muraja.slice(1).map((x) => [x.from, x.to]), [[586, 586], [582, 582]]);
+  // Pages 10–20 are done on the 11th: the 12th revises that lesson, the 13th has no lesson to revise.
+  assert.equal(days[11].muraja[0].kind, "yesterday");
+  assert.equal(days[12].muraja.some((x) => x.kind === "yesterday"), false);
   const own = planDays(base({ muraja: m, days: { "2026-12-01": { murFrom: 1, murTo: 20 } } }), DEC);
   assert.deepEqual(own[0].muraja.map((x) => [x.from, x.to]), [[1, 20]]);
   assert.deepEqual(own[1].muraja.map((x) => [x.from, x.to]), [[584, 585]]);
+});
+
+test("Muraja'ah keeps up with the Hifz: each new page joins the day after it's done", () => {
+  const m = { source: "pages", fromPage: 582, toPage: 585, perDay: 2, withYesterday: false };
+  const plan = base({ restDays: [5], targets: [{ mode: "page", from: 564, to: 566, start: "2026-12-01", by: "2026-12-07" }], muraja: m });
+  const pages = (d) => d.muraja.map((x) => [x.from, x.to, !!x.fresh]);
+  const days = planDays(plan, DEC);
+  // Page 564 is done on the 2nd (lines 1–8, then 9–15): from the 3rd it's in the round.
+  assert.deepEqual(pages(days[0]), [[582, 583, false]]);
+  assert.deepEqual(pages(days[1]), [[584, 585, false]]);
+  assert.deepEqual(pages(days[2]), [[564, 564, true], [582, 582, false]]);
+  assert.deepEqual(pages(days[9]), [[565, 566, true]]); // the 10th: all three new pages are in by now
+  // Turned off: only its own pages.
+  const off = planDays({ ...plan, muraja: { ...m, withNew: false } }, DEC);
+  assert.deepEqual(pages(off[2]), [[582, 583, false]]);
+});
+
+test("Muraja'ah of everything memorised in the Hifz tracker", () => {
+  // Memorised up to line 10 of page 569: page 569 counts, so the last Hifz page is revised too.
+  const memorised = unitsToPages([[pageToUnit(562), pageToUnit(569) + 20], [pageToUnit(582), pageToUnit(605)]]);
+  assert.deepEqual(pageRanges(memorised), [[562, 569], [582, 604]]);
+  const m = { source: "memorised", ranges: [[582, 604]], perDay: 5 };
+  assert.equal(checkMuraja(m), "");
+  assert.equal(checkMuraja({ ...m, ranges: [] }), "Choose the pages to revise.");
+  // Today's tracker pages are used; without them, the ones saved with it.
+  assert.deepEqual(planDays(base({ muraja: m }), DEC, { memorised })[0].muraja.map((x) => [x.from, x.to]), [[562, 566]]);
+  assert.deepEqual(planDays(base({ muraja: m }), DEC)[0].muraja.map((x) => [x.from, x.to]), [[582, 586]]);
+  assert.deepEqual(pagesOf([[3, 4], [4, 5]]), [3, 4, 5]);
 });
 
 test("the mini tracker: progress, status and where you'll be each week", () => {

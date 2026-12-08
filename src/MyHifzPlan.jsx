@@ -19,7 +19,7 @@ import { confirmDialog } from "./ConfirmDialog.jsx";
 import { lockScroll } from "./scrollLock.js";
 import {
   normalizePlan, planDays, planStats, targetProgress, nextTargetStart, continuePlan, targetShare, shiftMonth, lastDayOf, defaultStart,
-  describePortion, describePosition, describeTarget, describeMuraja, describeReach, convertPosition, amountWord, amountText, unitOf, checkTarget, checkMuraja, dayParts, dayFinished,
+  describePortion, describePosition, describeTarget, describeMuraja, describePages, pageRanges, pagesOf, unitsToPages, describeReach, convertPosition, amountWord, amountText, unitOf, checkTarget, checkMuraja, dayParts, dayFinished,
   lineOf, pageLineOf, ayahNumberOf, ayahRef, weekday, MURAJA_AMOUNTS,
 } from "./hifz/myPlan.js";
 
@@ -143,6 +143,7 @@ const CSS = `
   .mp-empty p { margin: 0 auto 16px; max-width: 440px; color: var(--mp-muted); line-height: 1.5; }
 
   /* ---------- forms ---------- */
+  .mp-sheet-back { --mp-line: #E6EEF6; --mp-soft: #F5F9FD; --mp-muted: ${TP.secondaryText}; --mp-ok: #1E8A5A; --mp-bad: #C2453D; }
   .mp-sheet-back.pl-en { font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
   .mp-sheet-back { position: fixed; inset: 0; z-index: 900; background: rgba(13,40,70,0.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
   /* The sheet: its title and its Save button stay in sight; what's between them scrolls. */
@@ -166,6 +167,7 @@ const CSS = `
   .mp-hint { display: block; margin-top: 6px; font-size: 12.5px; color: var(--mp-muted); min-height: 16px; }
   .mp-hint b { color: #1452A8; font-weight: 700; }
   .mp-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 13px; background: #EEF3F9; }
+  .mp-seg-two { grid-template-columns: repeat(2, 1fr); }
   .mp-seg button { min-height: 40px; border: none; border-radius: 10px; background: transparent; color: #4A6480; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
   .mp-seg button[aria-pressed="true"] { background: #FFFFFF; color: ${TP.blue}; box-shadow: 0 2px 8px rgba(18,59,103,0.12); }
   .mp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -439,18 +441,32 @@ function TargetForm({ plan, index, month, today, start: suggested, onSave, onClo
 
 // ---------- Muraja'ah: form ----------
 
-function MurajaForm({ plan, onSave, onClose }) {
+function MurajaForm({ plan, memorised, onSave, onClose }) {
   const { t, q } = usePortalLang();
   const m = plan.muraja;
-  const [f, setF] = useState({ from: String(m?.fromPage ?? ""), to: String(m?.toPage ?? ""), per: m?.perDay ?? 2, withYesterday: m ? !!m.withYesterday : true });
+  const blocks = pageRanges(memorised);
+  // The page numbers come from the Hifz tracker: its biggest block of memorised pages.
+  const big = blocks.reduce((a, b) => (!a || b[1] - b[0] > a[1] - a[0] ? b : a), null);
+  const [f, setF] = useState(() => ({
+    source: m ? m.source || "pages" : memorised.length ? "memorised" : "pages",
+    from: String(m?.fromPage ?? big?.[0] ?? ""),
+    to: String(m?.toPage ?? big?.[1] ?? ""),
+    per: m?.perDay ?? 2,
+    withYesterday: m ? !!m.withYesterday : true,
+    withNew: m ? m.withNew !== false : true,
+  }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (patch) => { setError(""); setF((x) => ({ ...x, ...patch })); };
   const from = int(f.from), to = int(f.to);
   const pagesOk = from >= 1 && to <= TOTAL_PAGES && to >= from;
+  const byTracker = f.source === "memorised";
+  const count = byTracker ? memorised.length : pagesOk ? to - from + 1 : 0;
   const save = async (e) => {
     e.preventDefault();
-    const next = { fromPage: from, toPage: to, perDay: f.per, withYesterday: f.withYesterday };
+    const next = byTracker
+      ? { source: "memorised", ranges: blocks, perDay: f.per, withYesterday: f.withYesterday, withNew: f.withNew }
+      : { source: "pages", fromPage: from, toPage: to, perDay: f.per, withYesterday: f.withYesterday, withNew: f.withNew };
     const problem = checkMuraja(next);
     if (problem) { setError(t(problem)); return; }
     setBusy(true);
@@ -478,20 +494,34 @@ function MurajaForm({ plan, onSave, onClose }) {
           {MURAJA_AMOUNTS.map((n) => <button key={n} type="button" className="mp-chip" aria-pressed={f.per === n} onClick={() => set({ per: n })}>{murajaAmount(t, n)}</button>)}
         </div>
       </div>
-      <div className="mp-group mp-two mp-two-keep">
-        <div>
-          <label className="mp-label" htmlFor="mp-mur-from">{t("Revise from page")}</label>
-          <NumberBox id="mp-mur-from" value={f.from} onChange={(v) => set({ from: v })} min={1} max={TOTAL_PAGES} />
-          <span className="mp-hint">{from >= 1 && from <= TOTAL_PAGES ? <b>{q(describePosition("page", from, "start").sub)}</b> : ""}</span>
-        </div>
-        <div>
-          <label className="mp-label" htmlFor="mp-mur-to">{t("To page")}</label>
-          <NumberBox id="mp-mur-to" value={f.to} onChange={(v) => set({ to: v })} min={1} max={TOTAL_PAGES} />
-          <span className="mp-hint">{to >= 1 && to <= TOTAL_PAGES ? <b>{q(describePosition("page", to, "end").sub)}</b> : ""}</span>
-        </div>
-      </div>
-      {pagesOk && <p className="mp-hint">{t("{n} pages, {per} a day: you go round them every {days} study days.", { n: to - from + 1, per: murajaAmount(t, f.per), days: Math.ceil((to - from + 1) / f.per) })}</p>}
       <div className="mp-group">
+        <span className="mp-label">{t("Which pages")}</span>
+        {memorised.length > 0 && (
+          <div className="mp-seg mp-seg-two" role="group" aria-label={t("Which pages")}>
+            <button type="button" aria-pressed={byTracker} onClick={() => set({ source: "memorised" })}>{t("All I've memorised")}</button>
+            <button type="button" aria-pressed={!byTracker} onClick={() => set({ source: "pages" })}>{t("Pages I choose")}</button>
+          </div>
+        )}
+        {byTracker ? (
+          <p className="mp-hint"><b>{blocks.map(([a, b]) => q(describePages(a, b))).join(" · ")}</b><br />{t("From your Hifz tracker. It keeps up as your teacher adds pages.")}</p>
+        ) : (
+          <div className="mp-two mp-two-keep" style={{ marginTop: memorised.length ? 12 : 0 }}>
+            <div>
+              <label className="mp-label" htmlFor="mp-mur-from">{t("Revise from page")}</label>
+              <NumberBox id="mp-mur-from" value={f.from} onChange={(v) => set({ from: v })} min={1} max={TOTAL_PAGES} />
+              <span className="mp-hint">{from >= 1 && from <= TOTAL_PAGES ? <b>{q(describePosition("page", from, "start").sub)}</b> : ""}</span>
+            </div>
+            <div>
+              <label className="mp-label" htmlFor="mp-mur-to">{t("To page")}</label>
+              <NumberBox id="mp-mur-to" value={f.to} onChange={(v) => set({ to: v })} min={1} max={TOTAL_PAGES} />
+              <span className="mp-hint">{to >= 1 && to <= TOTAL_PAGES ? <b>{q(describePosition("page", to, "end").sub)}</b> : ""}</span>
+            </div>
+          </div>
+        )}
+      </div>
+      {count > 0 && <p className="mp-hint">{t("{n} pages, {per} a day: you go round them every {days} study days.", { n: count, per: murajaAmount(t, f.per), days: Math.ceil(count / f.per) })}</p>}
+      <div className="mp-group">
+        <label className="mp-switch"><input type="checkbox" checked={f.withNew} onChange={(e) => set({ withNew: e.target.checked })} />{t("Add each new Hifz page once it's done")}</label>
         <label className="mp-switch"><input type="checkbox" checked={f.withYesterday} onChange={(e) => set({ withYesterday: e.target.checked })} />{t("Also revise yesterday's lesson")}</label>
       </div>
     </Sheet>
@@ -662,7 +692,7 @@ function useDayText() {
       const main = [], sub = [];
       for (const m of d.muraja) {
         if (m.kind === "yesterday") main.push(`${t("Yesterday's lesson")}: ${q(describePortion(m.mode, m.from, m.to).main)}`);
-        else { const r = describeMuraja(m.from, m.to); main.push(q(r.main)); sub.push(q(r.sub)); }
+        else { const r = describeMuraja(m.from, m.to); main.push(m.fresh ? `${q(r.main)} (${t("just memorised")})` : q(r.main)); sub.push(q(r.sub)); }
       }
       parts.push({ key: "muraja", Icon: RotateCw, label: t("Muraja'ah"), main, sub: sub.join(" · "), changed: d.muraja.some((m) => m.changed) });
     }
@@ -672,7 +702,9 @@ function useDayText() {
 
 // ---------- the page ----------
 
-export default function MyHifzPlan({ repo }) {
+// memorised: the Hifz tracker's memorised half-line ranges (none for a
+// student without Hifz), for a Muraja'ah of everything memorised.
+export default function MyHifzPlan({ repo, memorised: memorisedUnits }) {
   const { t, q, date, month: monthName } = usePortalLang();
   const today = maldivesToday();
   const [month, setMonth] = useState(maldivesMonth);
@@ -702,7 +734,8 @@ export default function MyHifzPlan({ repo }) {
     return () => { live = false; };
   }, [repo, month]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const days = useMemo(() => (plan ? planDays(plan, month) : []), [plan, month]);
+  const memorised = useMemo(() => unitsToPages(memorisedUnits), [memorisedUnits]);
+  const days = useMemo(() => (plan ? planDays(plan, month, { memorised }) : []), [plan, month, memorised]);
   const stats = useMemo(() => planStats(days, today), [days, today]);
   const dayText = useDayText();
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -742,6 +775,8 @@ export default function MyHifzPlan({ repo }) {
       }
     }
     await saveNow({ ...base, startDate: base.startDate && base.startDate < startDate ? base.startDate : startDate, restDays: [...restDays].sort(), targets, days: ownDays });
+    // No Muraja'ah yet: choose it next, with its pages filled in.
+    if (!base.muraja) setSheet({ kind: "muraja" });
   };
   const removeTarget = async (index) => {
     if (!(await confirmDialog({ title: t("Remove this target?"), message: t("Its days will be taken off your plan."), confirmLabel: t("Remove") }))) return;
@@ -774,7 +809,7 @@ export default function MyHifzPlan({ repo }) {
   const activeUnit = (d) => { const m = [...(plan?.targets || [])].reverse().find((x) => (x.start || plan.startDate) <= d)?.mode; return m && unitOf(m); };
   const sheets = sheet && (
     sheet.kind === "target" ? <TargetForm plan={plan || carried} index={sheet.index} month={month} today={today} start={sheet.start} onSave={(tg, rd, sd) => saveTarget(sheet.index, tg, rd, sd)} onClose={closeSheet} />
-    : sheet.kind === "muraja" ? <MurajaForm plan={plan} onSave={(m) => saveNow({ ...plan, muraja: m })} onClose={closeSheet} />
+    : sheet.kind === "muraja" ? <MurajaForm plan={plan} memorised={memorised} onSave={(m) => saveNow({ ...plan, muraja: m })} onClose={closeSheet} />
     : <DayForm plan={plan} day={sheet.day} mode={sheet.day.newPart?.mode || activeUnit(sheet.day.date)} onSave={(own) => saveDay(sheet.day, own)} onClose={closeSheet} />
   );
 
@@ -849,7 +884,13 @@ export default function MyHifzPlan({ repo }) {
         <div className="mp-grow">
           {m ? <>
             <strong>{murajaAmount(t, m.perDay)} {t("a day")}</strong>
-            <span className="mp-muted">{q(describeMuraja(m.fromPage, m.toPage).main)} · {q(describeMuraja(m.fromPage, m.toPage).sub)}{m.withYesterday ? ` · ${t("and yesterday's lesson")}` : ""}</span>
+            <span className="mp-muted">
+              {m.source === "memorised"
+                ? `${t("All I've memorised")}: ${pageRanges(memorised.length ? memorised : pagesOf(m.ranges)).map(([a, b]) => q(describePages(a, b))).join(" · ")}`
+                : `${q(describeMuraja(m.fromPage, m.toPage).main)} · ${q(describeMuraja(m.fromPage, m.toPage).sub)}`}
+              {m.withNew !== false ? ` · ${t("and each new Hifz page once it's done")}` : ""}
+              {m.withYesterday ? ` · ${t("and yesterday's lesson")}` : ""}
+            </span>
           </> : <><strong>{t("Not set yet")}</strong><span className="mp-muted">{t("Choose how much to revise each day.")}</span></>}
         </div>
         {m ? <button type="button" className="mp-icon" onClick={() => setSheet({ kind: "muraja" })} aria-label={t("Change Muraja'ah")}><PenLine size={16} aria-hidden="true" /></button>

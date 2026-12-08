@@ -788,7 +788,7 @@ function StudentPortalScreens() {
             </section>
           </HifzProgress>
         )}
-        {view === "my-plan" && planRepo && <MyHifzPlan repo={planRepo} />}
+        {view === "my-plan" && planRepo && <MyHifzPlan repo={planRepo} memorised={summary?.memorized} />}
         {view === "thilawa-class" && doesThilawa && <StudentClassReading classRepo={classRepo} data={thilawa} onGo={setView} />}
         {view === "thilawa" && doesThilawa && <ThilawaTracker data={thilawa} />}
         {view === "thilawa-assigned" && doesThilawa && <AssignedReading repo={thilawaRepo} data={thilawa} refresh={refreshThilawa} />}
