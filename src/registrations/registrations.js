@@ -20,9 +20,24 @@ export const CATEGORIES = [
     oneForm: true },
   { key: "foundation", en: "Foundation", dv: "ފައުންޑޭޝަން", blurb: "Start from the letters and kalimah, and learn to read.", icon: "baby",
     dvName: "ފައުންޑޭޝަން ކުލާސް", dvBlurb: "ކިޔަވަން ފަށައިގަންނަ މަރުޙަލާއަށް ޚާއްޞަ ކުލާސް" },
+  // SSC Quran exam preparation (/register/ssc, poster brand/ssc-quran):
+  // school students from grade 6 up, any age. Its form asks first whether
+  // the student can read by looking (levels), and the grade instead of an
+  // age limit. Not on the home page (home: false). Set 1 and Set 2 of each
+  // time, 8 students each, and the two levels in separate classes at the
+  // same times: 20261211_ssc_class.sql, 20261212_ssc_separate_levels.sql.
+  { key: "ssc", en: "SSC Quran", dv: "SSC ޤުރްއާން", blurb: "Prepare for the SSC Quran exam, from grade 6.", icon: "award",
+    dvName: "SSC ޤުރްއާން ކުލާސް", dvBlurb: "SSC ޤުރްއާން މާއްދާއަށް ތައްޔާރުވުން · ގުރޭޑު 6 މަތީގެ ކޮންމެ ދަރިވަރަކަށް",
+    ageGroups: ["children"], levels: true, grades: [6, 7, 8, 9, 10], home: false },
 ];
+// The SSC form's first step: whether the student can read the Quran by looking.
+export const READING_LEVELS = [
+  { key: "reads", dv: "ދަރިވަރަށް ކީރިތި ޤުރްއާން ބަލައިގެން ކިޔަވަން އިނގޭ", en: "Reads by looking" },
+  { key: "learning", dv: "ދަރިވަރަށް ކީރިތި ޤުރްއާން ބަލައިގެން ކިޔަވަން ނޭގޭ", en: "Can't read by looking yet" },
+];
+export const readingLevelOf = (key) => READING_LEVELS.find((l) => l.key === key);
 // The order the registration forms list the classes in.
-export const FORM_CATEGORY_ORDER = ["hifz", "tajweed", "foundation"];
+export const FORM_CATEGORY_ORDER = ["hifz", "tajweed", "foundation", "ssc"];
 // Every class has a school students' class (15 and under) and an adults'
 // class (16 and above). The keys stay "children" and "adults" in the
 // database; "slug" is the form's address (/register/hifz/school).
@@ -37,10 +52,17 @@ export const AGE_GROUPS = [
 export const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAYS_DV = { Sun: "އާދިއްތަ", Mon: "ހޯމަ", Tue: "އަންގާރަ", Wed: "ބުދަ", Thu: "ބުރާސްފަތި", Fri: "ހުކުރު", Sat: "ހޮނިހިރު" };
 
+// The age groups a class has: both, unless it lists its own (SSC: school
+// students only).
+export const groupsOf = (category) => {
+  const only = CATEGORIES.find((c) => c.key === category)?.ageGroups;
+  return only ? AGE_GROUPS.filter((g) => only.includes(g.key)) : AGE_GROUPS;
+};
+
 // One registration form for each class and age group (/register/<class>/<age>),
 // written in Dhivehi; the admin opens and closes each one. /register and
 // /register/<class> only help the visitor pick a form.
-export const FORMS = FORM_CATEGORY_ORDER.flatMap((category) => AGE_GROUPS.map((g) => ({
+export const FORMS = FORM_CATEGORY_ORDER.flatMap((category) => groupsOf(category).map((g) => ({
   key: `${category}-${g.slug}`, category, ageGroup: g.key,
   en: `${CATEGORIES.find((c) => c.key === category).en} · ${g.en}`,
 })));
@@ -49,7 +71,7 @@ export const formKeyOf = (category, ageGroup) => FORMS.find((f) => f.category ==
 export const formPath = (key) => {
   const f = formOf(key);
   if (!f) return "/register";
-  return categoryOf(f.category)?.oneForm ? `/register/${f.category}` : `/register/${f.category}/${ageGroupOf(f.ageGroup).slug}`;
+  return categoryOf(f.category)?.oneForm || groupsOf(f.category).length === 1 ? `/register/${f.category}` : `/register/${f.category}/${ageGroupOf(f.ageGroup).slug}`;
 };
 export const formUrl = (key) => {
   const { hostname, origin } = window.location;
@@ -62,7 +84,7 @@ export const registerPathOf = (pathname = window.location.pathname) => {
   const m = pathname.match(/^\/register(?:\/([a-z]+))?(?:\/([a-z]+))?\/?$/);
   if (!m) return null;
   const category = categoryOf(m[1]) ? m[1] : "";
-  const group = category && AGE_GROUPS.find((g) => g.slug === m[2]);
+  const group = category && groupsOf(category).find((g) => g.slug === m[2]);
   if ((m[1] && !category) || (m[2] && !group)) return null;
   return { category, ageGroup: group ? group.key : "" };
 };
@@ -111,7 +133,8 @@ export async function isFormOpen(form) {
 }
 
 // The class times offered on the website, sorted by start time:
-// [{ id, category, age_group, days, start_time, end_time, registration_fee, monthly_fee, note }]
+// [{ id, category, age_group, days, start_time, end_time, registration_fee, monthly_fee, note,
+//    reading_level }] (reading_level: the SSC level a time is for, else null)
 export async function loadOpenOfferings() {
   const { data, error } = await supabase.rpc("public_class_times");
   if (error) throw new Error(error.message);
@@ -120,8 +143,9 @@ export async function loadOpenOfferings() {
 
 // Uploads the slip under new/ and files the application. The visitor can't
 // read the file back; only admins can. agreed: they ticked the class rules
-// (needed for a class with rulesAgreement).
-export async function submitRegistration({ form, classId, name, nic, age, atollIsland, viber, agreed, file }) {
+// (needed for a class with rulesAgreement). grade and level: the SSC class's
+// grade (6–10) and reading level (READING_LEVELS); left out for the others.
+export async function submitRegistration({ form, classId, name, nic, age, atollIsland, viber, agreed, grade = null, level = null, file }) {
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
   const path = `new/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
   const up = await supabase.storage.from(REG_BUCKET).upload(path, file, { contentType: file.type || undefined });
@@ -129,10 +153,12 @@ export async function submitRegistration({ form, classId, name, nic, age, atollI
   const { error } = await supabase.rpc("submit_registration", {
     p_form: form, p_class_id: classId, p_name: name, p_nic: nic, p_age: age,
     p_atoll_island: atollIsland, p_viber: viber, p_slip_path: path, p_agreed: agreed === true,
+    ...(grade != null || level ? { p_grade: grade, p_level: level } : {}),
   });
   if (error) {
     const m = error.message;
-    throw new Error(m.includes("form is closed") ? "form-closed" : m.includes("not open") ? "closed" : m.includes("age does not fit") ? "age"
+    throw new Error(m.includes("form is closed") ? "form-closed" : m.includes("not open") ? "closed" : m.includes("class is full") ? "full"
+      : m.includes("age does not fit") ? "age" : m.includes("grade does not fit") ? "grade" : m.includes("reading level") ? "level"
       : m.includes("rules agreement") ? "rules"
       : m.includes("already waiting") ? "waiting" : m.includes("too many") ? "busy" : "save");
   }

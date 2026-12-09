@@ -27,7 +27,7 @@ import { confirmDialog } from "../ConfirmDialog.jsx";
 import { registrationWelcomeText, sendRegistrationWelcome } from "../notifications/smsSend.js";
 import { InfoUpdates, infoCss } from "./InfoUpdatesAdmin.jsx";
 import { AdminHifzTest } from "../hifzTest/HifzTestAdmin.jsx";
-import { CATEGORIES, AGE_GROUPS, DAYS, FORMS, REG_BUCKET, categoryOf, ageGroupOf, formOf, formUrl, fmtTime, fmtTimeRange, fmtDays, fmtMvr } from "./registrations.js";
+import { CATEGORIES, DAYS, FORMS, REG_BUCKET, READING_LEVELS, categoryOf, ageGroupOf, groupsOf, readingLevelOf, formOf, formUrl, fmtTime, fmtTimeRange, fmtDays, fmtMvr } from "./registrations.js";
 import { maldivesMonth } from "../dates.js";
 import { ProgramPicker, programsForCategory } from "../thilawa/programs.jsx";
 
@@ -245,6 +245,8 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
                 </div>
 
                 <dl className="rg-facts">
+                  {opened.reading_level && <><dt>Reading</dt><dd>{readingLevelOf(opened.reading_level)?.en}</dd></>}
+                  {opened.grade != null && <><dt>Grade</dt><dd>{opened.grade}</dd></>}
                   <dt>Age</dt><dd>{opened.age}</dd>
                   <dt>ID card</dt><dd>{opened.nic}</dd>
                   <dt>Atoll &amp; island</dt><dd dir="auto">{opened.atoll_island}</dd>
@@ -506,18 +508,29 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
 }
 
 // The class times shown on the website, per class type and age group.
-const blankTime = (category, age_group) => ({ category, age_group, days: [], start_time: "", end_time: "", registration_fee: "100", monthly_fee: "", note: "", is_open: true });
+// capacity: how many students a time takes ("" = no limit); opens_after: another
+// time this one waits for, shown only once that one is full or hidden (SSC Set 2).
+// reading_level: SSC only, the level the time is for (the two are never mixed).
+const blankTime = (category, age_group) => ({ category, age_group, days: [], start_time: "", end_time: "", registration_fee: "100", monthly_fee: "", note: "", is_open: true, capacity: "", opens_after: "",
+  reading_level: categoryOf(category)?.levels ? READING_LEVELS[0].key : "" });
 
 function WebClasses({ showToast }) {
   const [rows, setRows] = useState(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(null); // draft shaped like blankTime(), with id when editing
   const [busy, setBusy] = useState(false);
+  const [taken, setTaken] = useState({}); // web class id → sign-ups waiting or accepted
 
   const load = useCallback(async () => {
     setError("");
-    const { data, error: err } = await supabase.from("web_classes").select("*").order("start_time");
+    const [{ data, error: err }, regs] = await Promise.all([
+      supabase.from("web_classes").select("*").order("start_time"),
+      supabase.from("class_registrations").select("web_class_id").neq("status", "rejected").not("web_class_id", "is", null),
+    ]);
     if (err) { setError(err.message); setRows([]); return; }
+    const counts = {};
+    for (const r of regs.data || []) counts[r.web_class_id] = (counts[r.web_class_id] || 0) + 1;
+    setTaken(counts);
     setRows(data || []);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -532,6 +545,8 @@ function WebClasses({ showToast }) {
       start_time: editing.start_time, end_time: editing.end_time || null,
       registration_fee: Number(editing.registration_fee), monthly_fee: Number(editing.monthly_fee),
       note: editing.note.trim() || null, is_open: editing.is_open,
+      capacity: editing.capacity === "" ? null : Number(editing.capacity), opens_after: editing.opens_after || null,
+      reading_level: editing.reading_level || null,
     };
     setBusy(true);
     const { error: err } = editing.id
@@ -578,6 +593,24 @@ function WebClasses({ showToast }) {
         <label>Registration fee (MVR)<input className="lc-input" type="number" min="0" step="any" required value={editing.registration_fee} onChange={(e) => set({ registration_fee: e.target.value })} /></label>
         <label>Monthly fee (MVR)<input className="lc-input" type="number" min="0" step="any" required value={editing.monthly_fee} onChange={(e) => set({ monthly_fee: e.target.value })} /></label>
       </div>
+      {categoryOf(editing.category)?.levels && (
+        <label>Students
+          <select className="lc-select" value={editing.reading_level} onChange={(e) => set({ reading_level: e.target.value, opens_after: "" })}>
+            {READING_LEVELS.map((l) => <option key={l.key} value={l.key}>{l.en}</option>)}
+          </select>
+        </label>
+      )}
+      <div className="rg-form-grid">
+        <label>Class size (optional)<input className="lc-input" type="number" min="1" step="1" placeholder="No limit" value={editing.capacity} onChange={(e) => set({ capacity: e.target.value })} /></label>
+        <label>Show only when this is full (optional)
+          <select className="lc-select" value={editing.opens_after} onChange={(e) => set({ opens_after: e.target.value })}>
+            <option value="">Always show</option>
+            {rows.filter((o) => o.id !== editing.id && o.category === editing.category && o.age_group === editing.age_group && (o.reading_level || "") === (editing.reading_level || "")).map((o) => (
+              <option key={o.id} value={o.id}>{fmtDays(o.days)} {fmtTimeRange(o.start_time, o.end_time)}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       <label>Note on the website (optional)<input className="lc-input" maxLength={200} placeholder="e.g. Girls only · Online on Zoom" value={editing.note} onChange={(e) => set({ note: e.target.value })} /></label>
       <label className="rg-check"><input type="checkbox" checked={editing.is_open} onChange={(e) => set({ is_open: e.target.checked })} /> Show on the website</label>
       <div className="rg-actions">
@@ -594,8 +627,10 @@ function WebClasses({ showToast }) {
     <section key={c.key} className="tp-card rg-cat">
       <h3>{c.en}</h3>
       <div className="rg-cat-groups">
-        {AGE_GROUPS.map((g) => {
-          const list = rows.filter((o) => o.category === c.key && o.age_group === g.key);
+        {groupsOf(c.key).map((g) => {
+          // SSC: the "reads" classes first, then the others (each by time).
+          const levelIndex = (o) => READING_LEVELS.findIndex((l) => l.key === o.reading_level);
+          const list = rows.filter((o) => o.category === c.key && o.age_group === g.key).sort((a, b) => levelIndex(a) - levelIndex(b));
           const addingHere = editing && !editing.id && editing.category === c.key && editing.age_group === g.key;
           return (
             <div key={g.key} className="rg-group">
@@ -607,14 +642,17 @@ function WebClasses({ showToast }) {
               {list.map((o) => (editing?.id === o.id ? <div key={o.id}>{timeForm}</div> : (
                 <div key={o.id} className={`rg-time ${o.is_open ? "" : "rg-closed"}`}>
                   <div className="rg-time-main">
+                    {o.reading_level && <span className="rg-badge" style={OPEN}>{readingLevelOf(o.reading_level)?.en}</span>}
                     <b>{fmtDays(o.days)}</b>
                     <span className="rg-time-hours">{fmtTimeRange(o.start_time, o.end_time)}</span>
                     <span>Registration {fmtMvr(o.registration_fee)} · Monthly {fmtMvr(o.monthly_fee)}</span>
+                    {o.capacity != null && <span>{taken[o.id] || 0} of {o.capacity} places taken{(taken[o.id] || 0) >= o.capacity && " · Full"}</span>}
+                    {o.opens_after && <span>Shows once {(() => { const p = rows.find((x) => x.id === o.opens_after); return p ? `${fmtDays(p.days)} ${fmtTime(p.start_time)}` : "the other time"; })()} is full</span>}
                     {o.note && <span>{o.note}</span>}
                     {!o.is_open && <span className="rg-badge" style={CLOSED}>Hidden</span>}
                   </div>
                   <div className="rg-time-actions">
-                    <button type="button" className="tp-btn-outline rg-icon" onClick={() => setEditing({ ...o, end_time: o.end_time || "", registration_fee: String(o.registration_fee), monthly_fee: String(o.monthly_fee), note: o.note || "" })} aria-label="Edit" title="Edit"><Pencil size={16} /></button>
+                    <button type="button" className="tp-btn-outline rg-icon" onClick={() => setEditing({ ...o, end_time: o.end_time || "", registration_fee: String(o.registration_fee), monthly_fee: String(o.monthly_fee), note: o.note || "", capacity: o.capacity == null ? "" : String(o.capacity), opens_after: o.opens_after || "", reading_level: o.reading_level || "" })} aria-label="Edit" title="Edit"><Pencil size={16} /></button>
                     <button type="button" className="tp-btn-outline rg-icon" onClick={() => toggleOpen(o)} aria-label={o.is_open ? "Hide from website" : "Show on website"} title={o.is_open ? "Hide from website" : "Show on website"}>{o.is_open ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                     <button type="button" className="tp-btn-outline rg-icon rg-danger" onClick={() => remove(o)} aria-label="Delete" title="Delete"><Trash2 size={16} /></button>
                   </div>
@@ -665,7 +703,7 @@ function FormLinks({ showToast }) {
             <div className="rg-top">
               <div style={{ minWidth: 0 }}>
                 <div className="rg-name">{f.en}</div>
-                <div className="rg-sub">Ages {ageGroupOf(f.ageGroup).sub} · Dhivehi form{categoryOf(f.category)?.oneForm && " · one link for both age groups: visitors choose school students or adults"}</div>
+                <div className="rg-sub">{categoryOf(f.category)?.grades ? `Grades ${categoryOf(f.category).grades[0]}–${categoryOf(f.category).grades.at(-1)}, any age` : `Ages ${ageGroupOf(f.ageGroup).sub}`} · Dhivehi form{categoryOf(f.category)?.oneForm && " · one link for both age groups: visitors choose school students or adults"}</div>
               </div>
               <span className="rg-badge" style={open ? OPEN : CLOSED}>{open ? "Open" : "Closed"}</span>
             </div>

@@ -115,12 +115,13 @@ const CLASS_TYPE = {
   tajweed: { en: "Tajweed (Tilawa)", dv: "ތަޖްވީދު (ތިލާވާ)" },
   hifz: { en: "Hifz", dv: "ޙިފްޡު" },
   foundation: { en: "Foundation", dv: "ފައުންޑޭޝަން" },
+  ssc: { en: "SSC Quran", dv: "SSC ޤުރްއާން", noAge: true },
 };
 // No age group (a student added by hand): just "ޙިފްޡު ކްލާސް" / "Hifz class".
 function classTypeLabel(classType, dv) {
   const type = CLASS_TYPE[classType?.category];
   if (!type) return "";
-  const age = classType.ageGroup === "children" ? (dv ? "ކުޑަކުދިންގެ " : "Children's ") : classType.ageGroup === "adults" ? (dv ? "ބޮޑެތި މީހުންގެ " : "Adults' ") : "";
+  const age = type.noAge ? "" : classType.ageGroup === "children" ? (dv ? "ކުޑަކުދިންގެ " : "Children's ") : classType.ageGroup === "adults" ? (dv ? "ބޮޑެތި މީހުންގެ " : "Adults' ") : "";
   return dv ? `${age}${type.dv} ކްލާސް` : `${age}${type.en} class`;
 }
 

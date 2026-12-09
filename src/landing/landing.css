@@ -6,8 +6,9 @@
    for headings (.ld-dvh, the form title and field labels, and the main
    headings of the Dhivehi website). */
 @font-face { font-family: "Aammu"; src: url("/fonts/MV_AammuFK_Regular.ttf"); font-display: swap; unicode-range: U+0780-07BF, U+060C, U+061B, U+061F, U+FDF2; }
-/* Dhivehi body text: A_Faruma (headings stay Aammu). */
-@font-face { font-family: "Faruma"; src: url("/fonts/A_Faruma.ttf"); font-display: swap; unicode-range: U+0780-07BF, U+060C, U+061B, U+061F, U+FDF2; }
+/* Dhivehi body text: the official Faruma (Version 2.0 Official release, The
+   President's Office); headings stay Aammu. */
+@font-face { font-family: "Faruma"; src: url("/fonts/Faruma.ttf"); font-display: swap; unicode-range: U+0780-07BF, U+060C, U+061B, U+061F, U+FDF2; }
 
 .ld {
   --navy: #123B67; --blue: #176FD1; --teal: #18A9BD; --muted: #567493; --line: #C7DDF4; --soft: #EEF6FA;
@@ -708,7 +709,8 @@
 .ld-wz-option > svg { flex-shrink: 0; color: var(--blue); }
 .ld-wz-option .ld-icon { flex-shrink: 0; }
 .ld-wz-option-text { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.ld-wz-option-text b { display: inline-flex; align-items: center; gap: 8px; font: 700 17px Inter, system-ui, sans-serif; }
+/* Dhivehi in Faruma (no fake bold: Faruma has one weight); numbers stay bold Inter. */
+.ld-wz-option-text b { display: inline-flex; align-items: center; gap: 8px; font: 700 17px Faruma, Inter, system-ui, sans-serif; font-synthesis: none; }
 .ld-wz-option-text small { font-size: 13px; color: var(--muted); }
 .ld-wz-option-text .ld-dv { font-size: 16px; color: var(--g2); align-self: flex-start; }
 .ld-wz-time { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
@@ -745,6 +747,12 @@
 .ld-rg-check { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #fff; border: 1px solid var(--line); font-size: 15px; font-weight: 600; line-height: 1.8; color: var(--navy); cursor: pointer; }
 .ld-rg-check input { flex-shrink: 0; width: 22px; height: 22px; margin: 3px 0 0; accent-color: var(--blue); }
 .ld-rg-acc { font-family: ui-monospace, Menlo, monospace; font-size: 15px; letter-spacing: .04em; user-select: all; white-space: nowrap; }
+/* The account number with a copy button (CopyButton from the workshop page). */
+.ld-rg-pay dd.ld-rg-acc-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ld-rg-pay .wk-copy { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 10px; border: none;
+  background: linear-gradient(135deg, var(--g1), var(--blue)); color: #fff; font: 14px Faruma, Inter, system-ui, sans-serif; cursor: pointer; }
+.ld-rg-pay .wk-copy.done { background: #1E8A5A; }
+.ld-rg-pay .wk-copy:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .ld-rg-file { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 12px 14px; border: 1.5px dashed var(--blue); border-radius: 12px; background: #fff; color: var(--blue); font-size: 14px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
 .ld-rg-file.on { border-style: solid; color: var(--navy); }
 .ld-rg-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }

@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo } from "react";
-import { CheckCircle2, Send, Upload, Landmark, FileText, ArrowLeft, ArrowRight, CalendarDays, Clock, Lock, Users, GraduationCap, ShieldCheck, ExternalLink } from "lucide-react";
+import { CheckCircle2, Send, Upload, Landmark, FileText, ArrowLeft, ArrowRight, CalendarDays, Clock, Lock, Users, GraduationCap, ShieldCheck, ExternalLink, BookOpen, PenLine } from "lucide-react";
 import { BANK } from "../payments/slips.js";
 import { ICONS, FormHeader } from "./parts.jsx";
+import { CopyButton } from "../workshops/WorkshopPage.jsx";
 import { RULES } from "./content.js";
 import { useOfferings } from "./ClassesSection.jsx";
 import {
-  AGE_GROUPS, FORM_CATEGORY_ORDER, REG_SLIP_ACCEPT, REG_SLIP_MAX_BYTES,
+  AGE_GROUPS, FORM_CATEGORY_ORDER, REG_SLIP_ACCEPT, REG_SLIP_MAX_BYTES, READING_LEVELS, groupsOf, readingLevelOf,
   submitRegistration, isFormOpen, registerPathOf, categoryOf, ageGroupOf, formKeyOf, formPath,
   fmtTimeRangeDv, fmtDaysDv, fmtMvrDv,
 } from "../registrations/registrations.js";
@@ -17,22 +18,28 @@ import {
 // age groups; both only lead to a form. Hifz is one form, /register/hifz,
 // whose first step asks school students or adults (oneForm in
 // registrations.js); /register/hifz/school and /adults open it with that
-// already chosen.
+// already chosen. A class with one age group (SSC) has one form,
+// /register/<class>.
 //
-// A form goes one step at a time: (Hifz: school students or adults,) a day
+// A form goes one step at a time: (Hifz: school students or adults; SSC:
+// whether the student can read by looking,) a day
 // and time, the student's details, the class rules to agree to (Hifz only,
 // rulesAgreement), and last the registration fee and its transfer slip. It
 // goes to Admin → Registrations; nothing here is shown publicly.
-const EMPTY = { name: "", nic: "", age: "", atollIsland: "", viber: "" };
-const STEP_NAMES = { group: "ކުލާސް", time: "ދުވަސް އަދި ގަޑި", details: "ދަރިވަރުގެ މަޢުލޫމާތު", rules: "ގަވާއިދުތައް", fee: "ރަޖިސްޓްރޭޝަން ފީ" };
-const stepsFor = (cat) => [cat.oneForm && "group", "time", "details", cat.rulesAgreement && "rules", "fee"].filter(Boolean);
+const EMPTY = { name: "", nic: "", age: "", grade: "", atollIsland: "", viber: "" };
+const STEP_NAMES = { group: "ކުލާސް", level: "ކިޔެވުން", time: "ދުވަސް އަދި ގަޑި", details: "ދަރިވަރުގެ މަޢުލޫމާތު", rules: "ގަވާއިދުތައް", fee: "ރަޖިސްޓްރޭޝަން ފީ" };
+const stepsFor = (cat) => [cat.oneForm && "group", cat.levels && "level", "time", "details", cat.rulesAgreement && "rules", "fee"].filter(Boolean);
 // The rules shown on the Rules step: every part of the rules document but its
 // introduction, in its own (Dhivehi) words.
 const FORM_RULES = RULES.filter((c) => c.key !== "about");
 const RULES_AGREE = "މަތީގައިވާ އަފްލާޙް ޤުރްއާން ކުލާހުގެ އުސޫލުތަކާއި ގަވާއިދުތައް އަޅުގަނޑު ކިޔައި، އެ ގަވާއިދުތަކަށް އަޅުގަނޑު އެއްބަސްވަމެވެ.";
 const GROUP_ICONS = { children: GraduationCap, adults: Users };
+const LEVEL_ICONS = { reads: BookOpen, learning: PenLine };
 const ERRORS = {
   closed: "މި ގަޑީގެ ރަޖިސްޓްރޭޝަން މިހާރު ބަންދުވެއްޖެ. ފަހަތަށް ގޮސް އެހެން ގަޑިއެއް ޚިޔާރުކުރައްވާ.",
+  full: "މި ގަޑީގެ ކުލާސް މިހާރު ފުރިއްޖެ. އެހެން ގަޑިއެއް ޚިޔާރުކުރައްވާ.",
+  grade: "މި ކުލާހަކީ ގުރޭޑު 6 އިން 10 އަށް ކިޔަވާ ދަރިވަރުންނަށް ހުޅުވާލެވިފައިވާ ކުލާހެކެވެ.",
+  level: "ދަރިވަރަށް ބަލައިގެން ކިޔަވަން އެނގޭތޯ ޚިޔާރުކުރައްވާ.",
   slip: "ސްލިޕް އަޕްލޯޑް ނުކުރެވުނު. ފައިލް ބައްލަވާފައި އަލުން މަސައްކަތް ކުރައްވާ.",
   waiting: "މި އައިޑީ ކާޑު ނަންބަރުގައި ފޮނުއްވާފައިވާ ރަޖިސްޓްރޭޝަނެއް ޗެކްކުރުމަށް މިހާރުވެސް އިންތިޒާރުގައި އެބަހުރި. ވައިބަރުން ގުޅާނަން.",
   busy: "މިހާރު ވަރަށް ގިނަ ރަޖިސްޓްރޭޝަންތަކެއް ލިބެމުންދަނީ. އެއް ގަޑިއިރު ފަހުން އަލުން މަސައްކަތް ކުރައްވާ.",
@@ -83,8 +90,9 @@ function startingPlace() {
 
 export default function RegisterPage({ navigate }) {
   const [place] = useState(startingPlace);
-  if (place.category && (place.ageGroup || categoryOf(place.category).oneForm)) {
-    return <RegisterForm category={place.category} startGroup={place.ageGroup} navigate={navigate} />;
+  const only = place.category && groupsOf(place.category).length === 1 ? groupsOf(place.category)[0].key : "";
+  if (place.category && (place.ageGroup || only || categoryOf(place.category).oneForm)) {
+    return <RegisterForm category={place.category} startGroup={place.ageGroup || only} navigate={navigate} />;
   }
   if (place.category) return <AgeChooser category={place.category} navigate={navigate} />;
   return <ClassChooser navigate={navigate} />;
@@ -164,13 +172,14 @@ function RegisterForm({ category, startGroup, navigate }) {
     Promise.all(groups.map((g) => isFormOpen(formKeyOf(category, g.key))))
       .then((list) => setOpenGroups(Object.fromEntries(groups.map((g, i) => [g.key, list[i] !== false]))));
   }, [category, startGroup, cat.oneForm]);
-  const offerings = useOfferings();
+  const [offerings, reloadOfferings] = useOfferings();
   const [offeringId, setOfferingId] = useState("");
   // The one form opened at /register/hifz/school starts with the group chosen.
   const [step, setStep] = useState(() => (cat.oneForm && startGroup ? 1 : 0));
   const at = steps[step];
   const [form, setForm] = useState(EMPTY);
   const [agreed, setAgreed] = useState(false);
+  const [level, setLevel] = useState(""); // SSC: READING_LEVELS key
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -182,11 +191,14 @@ function RegisterForm({ category, startGroup, navigate }) {
   }, [openGroups]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const slots = useMemo(
-    () => (offerings || []).filter((o) => o.category === category && o.age_group === ageGroup),
-    [offerings, category, ageGroup],
+    // SSC: only the times of the chosen reading level (the two levels are
+    // never in one class; reading_level is empty for the other classes).
+    () => (offerings || []).filter((o) => o.category === category && o.age_group === ageGroup && (!o.reading_level || o.reading_level === level)),
+    [offerings, category, ageGroup, level],
   );
   const offering = slots.find((o) => o.id === offeringId) || null;
   const ageError = grp?.ageError;
+  const single = groupsOf(category).length === 1; // no age group to show (SSC)
 
   const go = (n) => { setError(""); setStep(n); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const field = (key) => ({ id: `rg-${key}`, value: form[key], onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })) });
@@ -196,6 +208,9 @@ function RegisterForm({ category, startGroup, navigate }) {
     if (key !== ageGroup) { setAgeGroup(key); setOfferingId(""); }
     go(steps.indexOf("time"));
   };
+  // SSC: can the student read by looking? Then the time.
+  // Each level has its own classes, so a time chosen for the other level is dropped.
+  const pickLevel = (key) => { if (key !== level) { setLevel(key); setOfferingId(""); } go(steps.indexOf("time")); };
 
   const chooseFile = (e) => {
     const f = e.target.files?.[0] || null;
@@ -208,7 +223,7 @@ function RegisterForm({ category, startGroup, navigate }) {
   const detailsDone = (e) => {
     e.preventDefault();
     const age = Number(form.age);
-    if ((grp.maxAge && age > grp.maxAge) || (grp.minAge && age < grp.minAge)) { setError(ageError); return; }
+    if (!cat.grades && ((grp.maxAge && age > grp.maxAge) || (grp.minAge && age < grp.minAge))) { setError(ageError); return; }
     go(step + 1);
   };
 
@@ -226,7 +241,8 @@ function RegisterForm({ category, startGroup, navigate }) {
     try {
       await submitRegistration({
         form: formKey, classId: offering.id, name: form.name.trim(), nic: form.nic.trim(), age: Number(form.age),
-        atollIsland: form.atollIsland.trim(), viber: form.viber.trim(), agreed, file,
+        atollIsland: form.atollIsland.trim(), viber: form.viber.trim(), agreed,
+        grade: cat.grades ? Number(form.grade) : null, level: cat.levels ? level : null, file,
       });
       setSent(true);
       window.scrollTo(0, 0);
@@ -236,6 +252,11 @@ function RegisterForm({ category, startGroup, navigate }) {
         if (cat.oneForm) { setAgeGroup(""); setOfferingId(""); go(0); setError(ERRORS.groupClosed); }
         return;
       }
+      if (err.message === "full" || err.message === "closed") {
+        // The time filled up (or was closed) meanwhile: offer the times again.
+        setOfferingId(""); reloadOfferings(); go(steps.indexOf("time")); setError(ERRORS[err.message]); return;
+      }
+      if (err.message === "level") { go(steps.indexOf("level")); setError(ERRORS.level); return; }
       if (err.message === "rules") { setAgreed(false); go(steps.indexOf("rules")); setError(ERRORS.rules); return; }
       setError(err.message === "age" ? ageError : ERRORS[err.message] || ERRORS.save);
     } finally {
@@ -244,11 +265,11 @@ function RegisterForm({ category, startGroup, navigate }) {
   };
 
   const restart = () => {
-    setForm(EMPTY); setAgreed(false); setFile(null); setOfferingId(""); setSent(false);
+    setForm(EMPTY); setAgreed(false); setLevel(""); setFile(null); setOfferingId(""); setSent(false);
     if (cat.oneForm) setAgeGroup("");
     go(0);
   };
-  const title = grp ? `${cat.dvName} · ${grp.dv}` : cat.dvName;
+  const title = grp && !single ? `${cat.dvName} · ${grp.dv}` : cat.dvName;
 
   if (openGroups === null) return <section className="ld-sec ld-soft ld-rv" />;
   if (!Object.values(openGroups).some(Boolean)) {
@@ -277,14 +298,16 @@ function RegisterForm({ category, startGroup, navigate }) {
     <button type="button" className="ld-btn ld-btn-outline" onClick={() => go(step - 1)}><ArrowLeft size={18} aria-hidden="true" /> ފަހަތަށް</button>
   );
   const timeStep = steps.indexOf("time");
+  const levelStep = steps.indexOf("level");
   const picks = [
     cat.oneForm ? step > 0 && grp && { step: 0, text: grp.dv } : { step: -1, text: title, fixed: true },
+    levelStep >= 0 && step > levelStep && level && { step: levelStep, text: readingLevelOf(level).dv },
     step > timeStep && offering && { step: timeStep, text: `${fmtDaysDv(offering.days)} · ${fmtTimeRangeDv(offering.start_time, offering.end_time)}` },
   ].filter(Boolean);
 
   return (
     <Card>
-      <Head title={title} sub={grp ? `${cat.dvBlurb} · ${grp.dvSub}` : cat.dvBlurb} />
+      <Head title={title} sub={grp && !single ? `${cat.dvBlurb} · ${grp.dvSub}` : cat.dvBlurb} />
 
       <ol className="ld-wz-steps" aria-label="ފިޔަވަޅުތައް" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((s, i) => (
@@ -326,13 +349,31 @@ function RegisterForm({ category, startGroup, navigate }) {
         </>
       )}
 
+      {at === "level" && (
+        <>
+          <div className="ld-wz-options">
+            {READING_LEVELS.map((l) => {
+              const Icon = LEVEL_ICONS[l.key];
+              return (
+                <button key={l.key} type="button" className={`ld-wz-option ${level === l.key ? "on" : ""}`} onClick={() => pickLevel(l.key)}>
+                  <span className="ld-icon"><Icon size={24} aria-hidden="true" /></span>
+                  <span className="ld-wz-option-text"><b>{l.dv}</b></span>
+                  <ArrowRight size={20} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+          {error && <p className="ld-rv-error" role="alert">{error}</p>}
+        </>
+      )}
+
       {at === "time" && (
         <>
           {offerings === null && <p className="ld-f-note">ކުލާހުގެ ގަޑިތައް ލޯޑުވަނީ…</p>}
           {offerings && slots.length === 0 && <p className="ld-rv-error">މި ކުލާހަށް މިހާރު ހުޅުވިފައިވާ ގަޑިއެއް ނެތް. ވެއިޓިންގ ލިސްޓަށް ނަން ލިޔުއްވުމަށް އަޅުގަނޑުމެންނާ ގުޅުއްވާ.</p>}
           <div className="ld-wz-options">
             {slots.map((o) => (
-              <button key={o.id} type="button" className={`ld-wz-option ld-wz-slot ${offeringId === o.id ? "on" : ""}`} onClick={() => { setOfferingId(o.id); go(1); }}>
+              <button key={o.id} type="button" className={`ld-wz-option ld-wz-slot ${offeringId === o.id ? "on" : ""}`} onClick={() => { setOfferingId(o.id); go(timeStep + 1); }}>
                 <span className="ld-wz-option-text">
                   <b><CalendarDays size={17} aria-hidden="true" />{fmtDaysDv(o.days)}</b>
                   <span className="ld-wz-time"><Clock size={16} aria-hidden="true" />{fmtTimeRangeDv(o.start_time, o.end_time)}</span>
@@ -343,6 +384,7 @@ function RegisterForm({ category, startGroup, navigate }) {
               </button>
             ))}
           </div>
+          {error && <p className="ld-rv-error" role="alert">{error}</p>}
         </>
       )}
 
@@ -352,10 +394,19 @@ function RegisterForm({ category, startGroup, navigate }) {
             <Label text="ދަރިވަރުގެ ފުރިހަމަ ނަން" required htmlFor="rg-name" />
             <input className="ld-input" {...field("name")} dir="auto" required maxLength={80} autoComplete="name" />
           </div>
+          {cat.grades && (
+            <div className="ld-f">
+              <Label text="ކިޔަވާ ގުރޭޑު" required htmlFor="rg-grade" />
+              <select className="ld-input" {...field("grade")} required>
+                <option value="" disabled>ގުރޭޑު ޚިޔާރުކުރައްވާ</option>
+                {cat.grades.map((g) => <option key={g} value={g}>ގުރޭޑު {g}</option>)}
+              </select>
+            </div>
+          )}
           <div className="ld-f">
             <Label text="ޢުމުރު" required htmlFor="rg-age" />
             <input className="ld-input" {...field("age")} type="number" inputMode="numeric" dir="ltr" required min={3} max={100} />
-            <small className="ld-f-note">{grp.dvSub}</small>
+            {!cat.grades && <small className="ld-f-note">{grp.dvSub}</small>}
           </div>
           <div className="ld-f">
             <Label text="އައިޑީ ކާޑު ނަންބަރު" required htmlFor="rg-nic" />
@@ -423,7 +474,7 @@ function RegisterForm({ category, startGroup, navigate }) {
             <dl>
               <dt>ބޭންކް</dt><dd dir="ltr">{BANK.bank}</dd>
               <dt>އެކައުންޓުގެ ނަން</dt><dd dir="ltr">{BANK.accountName}</dd>
-              <dt>އެކައުންޓް ނަންބަރު</dt><dd className="ld-rg-acc" dir="ltr">{BANK.accountNumber}</dd>
+              <dt>އެކައުންޓް ނަންބަރު</dt><dd className="ld-rg-acc-row"><span className="ld-rg-acc" dir="ltr">{BANK.accountNumber}</span><CopyButton text={BANK.accountNumber} /></dd>
             </dl>
             <div className="ld-f">
               <Label text="ފައިސާ ޖަމާކުރި ސްލިޕް" required htmlFor="rg-slip" />

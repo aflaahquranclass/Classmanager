@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { ArrowRight } from "lucide-react";
 import { ICONS, Link } from "./parts.jsx";
 import { useLang } from "./i18n.jsx";
@@ -6,15 +6,17 @@ import { CATEGORIES, loadOpenOfferings } from "../registrations/registrations.js
 
 // The class times offered on the website (Admin → Registrations → Website
 // classes), for the registration form. Empty if they can't be loaded.
+// Returns [offerings, reload]; reload fetches them again (e.g. after a time
+// filled up while the visitor was filling in the form).
 export function useOfferings() {
   const [offerings, setOfferings] = useState(null);
-  useEffect(() => {
-    loadOpenOfferings().then(setOfferings).catch(() => setOfferings([]));
-  }, []);
-  return offerings;
+  const reload = useCallback(() => loadOpenOfferings().then(setOfferings).catch(() => setOfferings((o) => o || [])), []);
+  useEffect(() => { reload(); }, [reload]);
+  return [offerings, reload];
 }
 
-// Home page "Classes" section: just the three classes. Each opens the
+// Home page "Classes" section: just the three classes (not the SSC class,
+// which has its own poster link). Each opens the
 // registration form with that class chosen, where the age group, the time
 // and the fees come one step at a time.
 export default function ClassesSection({ navigate }) {
@@ -28,7 +30,7 @@ export default function ClassesSection({ navigate }) {
           <p className="ld-lead">{t("classes.lead")}</p>
         </div>
         <div className="ld-grid ld-grid-3">
-          {CATEGORIES.map((c, i) => {
+          {CATEGORIES.filter((c) => c.home !== false).map((c, i) => {
             const Icon = ICONS[c.icon];
             return (
               <Link key={c.key} to={`/register/${c.key}`} navigate={navigate} className={`ld-card ld-cls-card ld-reveal ld-d${i + 1}`}>
