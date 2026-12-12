@@ -13,7 +13,7 @@ import { useRemarkLanguage, RemarkLanguageSwitch, RemarkInput } from "./exams/Dh
 import { REPORT_LANGUAGES, loadReportOverrides, reportTranslator } from "./exams/reportStrings.js";
 import { NotificationBell } from "./notifications/NotificationBell.jsx";
 import { usePendingWorkshopCount, usePendingStoreOrderCount, usePendingHifzTestCount, usePendingSlipCount, usePendingReviewCount, usePendingRegistrationCount, usePendingInfoCount, useSalaryAdjustments, salaryExtrasTotal } from "./admin/adminData.js";
-import { sendWelcomeOnAdd, sendPortalLogin } from "./notifications/smsSend.js";
+import { sendWelcomeOnAdd, sendPortalLogin, issueAndSendPortalLogins, portalLoginText } from "./notifications/smsSend.js";
 import { ProgramPicker, inProgramSection, classProgram } from "./thilawa/programs.jsx";
 import { hideSplash, LogoLoader } from "./splash.jsx";
 import AuthShell from "./AuthShell.jsx";
@@ -922,6 +922,7 @@ export default function App() {
   // Student form
   const [showStudentForm, setShowStudentForm] = useState(false);
   const [studentSearch, setStudentSearch] = useState("");
+  const [studentNoPhone, setStudentNoPhone] = useState(false); // All students: only those without a phone number
   const [removedStudents, setRemovedStudents] = useState(null); // null = not loaded/hidden; [] = loaded
   const toggleRemovedStudents = async () => {
     if (removedStudents) { setRemovedStudents(null); return; }
@@ -1794,9 +1795,37 @@ export default function App() {
 
   const copyStudentLoginDetails = async () => {
     if (!studentOtp) return;
-    const text = `Aflaah Student Portal\n${STUDENT_PORTAL_URL}\nStudent ID: ${studentOtp.login}\nOne-time password: ${studentOtp.password}\nYou'll choose your own password when you first sign in.`;
+    const s = students.find((x) => x.id === editingStudentId) || { studentCode: studentOtp.login };
+    const text = await portalLoginText({ ...s, studentCode: studentOtp.login }, studentOtp.password);
     try { await navigator.clipboard.writeText(text); showToast("Login details copied"); }
     catch { showToast("Couldn't copy — select the text instead"); }
+  };
+
+  // One click from All students: a new one-time password for each student,
+  // sent by SMS straight away (Notifications → Templates → Student portal
+  // login). Only students with a phone number can be sent to.
+  const [loginSend, setLoginSend] = useState(null); // { ids: Set, done, total } while sending
+  const sendPortalLogins = async (list) => {
+    const targets = list.filter((s) => s.phone);
+    if (!targets.length || loginSend) return;
+    const resets = targets.filter((s) => s.userId);
+    const one = targets.length === 1 ? targets[0] : null;
+    if (!(await confirmDialog({
+      title: one ? `Send login details to ${one.name}?` : `Send login details to ${targets.length} students?`,
+      message: (one ? `Student ID ${one.studentCode} and a new online password, by SMS to ${one.phone}.` : `Each gets their Student ID and a new online password by SMS.`)
+        + (resets.length ? (one ? " They already have a login — the password they use now will stop working." : ` ${resets.length} already have a login — their current password will stop working.`) : ""),
+      confirmLabel: "Send", danger: resets.length > 0,
+    }))) return;
+    setLoginSend({ ids: new Set(targets.map((s) => s.id)), done: 0, total: targets.length });
+    const res = await issueAndSendPortalLogins(targets, (done, total) => setLoginSend((cur) => cur && { ...cur, done, total }));
+    setLoginSend(null);
+    if (res.sent?.length) {
+      const { data: rows } = await supabase.from("students").select("*").in("id", res.sent);
+      const byId = new Map((rows || []).map((r) => [r.id, STUDENT_FROM_DB(r)]));
+      setStudents((prev) => prev.map((x) => byId.get(x.id) || x));
+    }
+    const failed = res.failed?.length ? ` Couldn't make a login for ${res.failed.join(", ")}.` : "";
+    showToast(res.ok ? `Login details sent to ${res.sent.length}. ${res.message}${failed}` : `${res.message}${failed}`);
   };
 
   const copyStudentPortalLink = async () => {
@@ -4981,9 +5010,28 @@ export default function App() {
                           // Numbers are compared digits-only, so "777 1234", "+960 7771234" and "7771234" all match.
                           const qDigits = q.replace(/\D/g, "");
                           const phoneMatches = (s) => qDigits.length >= 3 && (s.phone || "").replace(/\D/g, "").includes(qDigits);
-                          const filteredStudents = q
+                          const filteredStudents = (q
                             ? students.filter((s) => s.name.toLowerCase().includes(q) || (s.className || "").toLowerCase().includes(q) || (s.studentCode || "").toLowerCase().includes(q) || phoneMatches(s))
-                            : students;
+                            : students).filter((s) => !studentNoPhone || !s.phone);
+                          const noPhoneCount = students.filter((s) => !s.phone).length;
+                          const needLogin = students.filter((s) => !s.userId && s.phone);
+                          const loginBar = students.length > 0 && (
+                            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "12px" }}>
+                              {needLogin.length > 0 && (
+                                <button type="button" className="tp-btn-gradient" style={{ height: "38px", minHeight: "38px", fontSize: "13px" }} disabled={!!loginSend} onClick={() => sendPortalLogins(needLogin)}>
+                                  <KeyRound size={15} aria-hidden="true" />
+                                  {loginSend && loginSend.total > 1 ? `Sending ${loginSend.done} / ${loginSend.total}…` : `Send portal login to ${needLogin.length} without one`}
+                                </button>
+                              )}
+                              {noPhoneCount > 0 && (
+                                <button type="button" className={`lc-badge ${studentNoPhone ? "lc-badge-pending" : ""}`} aria-pressed={studentNoPhone}
+                                  style={{ display: "inline-flex", alignItems: "center", gap: "5px", border: "1px solid #E3C3BA", background: studentNoPhone ? undefined : "#fff", color: "#A5432C", cursor: "pointer" }}
+                                  onClick={() => setStudentNoPhone((v) => !v)}>
+                                  <Phone size={12} aria-hidden="true" />{studentNoPhone ? "Showing" : "Show"} {noPhoneCount} with no phone{studentNoPhone && <X size={12} aria-hidden="true" />}
+                                </button>
+                              )}
+                            </div>
+                          );
                           if (students.length === 0) {
                             return (
                               <div className="lc-empty-state">
@@ -4994,13 +5042,18 @@ export default function App() {
                           }
                           if (filteredStudents.length === 0) {
                             return (
-                              <div className="lc-empty-state">
-                                <Search size={32} aria-hidden="true" />
-                                <div>No students match "{studentSearch}".</div>
-                              </div>
+                              <>
+                                {loginBar}
+                                <div className="lc-empty-state">
+                                  <Search size={32} aria-hidden="true" />
+                                  <div>{studentNoPhone ? `No students${q ? ` matching "${studentSearch}"` : ""} without a phone number.` : `No students match "${studentSearch}".`}</div>
+                                </div>
+                              </>
                             );
                           }
                           return (
+                          <>
+                          {loginBar}
                           <div className="tp-table-wrap"><table className="tp-list-table">
                             <thead><tr><th>Name</th><th>Class</th><th>Teacher</th><th>Fee</th><th>Teacher %</th><th>Schedule</th><th>Portal</th><th>{monthLabel(month)}</th><th></th></tr></thead>
                             <tbody>
@@ -5023,11 +5076,16 @@ export default function App() {
                                     <td>{fmtMoney(s.fee)}</td>
                                     <td>{s.teacherId ? `${s.sharePercent || 0}%` : "—"}</td>
                                     <td style={{ whiteSpace: "nowrap" }}>{formatSchedule(s.schedule)}</td>
-                                    <td>
-                                      {s.userId ? (
-                                        <span className="lc-badge lc-badge-paid" style={{ cursor: "default" }}>Login linked</span>
+                                    <td style={{ whiteSpace: "nowrap" }}>
+                                      {s.userId && <span className="lc-badge lc-badge-paid" style={{ cursor: "default", marginRight: "6px" }}>Linked</span>}
+                                      {!s.phone ? (
+                                        <span className="lc-badge lc-badge-pending" style={{ cursor: "default" }} title="Add a phone number to send the login by SMS">No phone</span>
                                       ) : (
-                                        <span className="lc-badge lc-badge-pending" style={{ cursor: "default" }}>Not linked</span>
+                                        <button className={`lc-btn ${s.userId ? "" : "lc-btn-primary"}`} style={{ fontSize: "12px", padding: "4px 10px" }}
+                                          disabled={!!loginSend} title={s.userId ? "Send a new online password (the current one stops working)" : "Make their login and send it by SMS"}
+                                          onClick={() => sendPortalLogins([s])}>
+                                          {loginSend?.ids.has(s.id) ? "Sending…" : s.userId ? "Resend" : "Send login"}
+                                        </button>
                                       )}
                                     </td>
                                     <td>
@@ -5052,6 +5110,7 @@ export default function App() {
                               })}
                             </tbody>
                           </table></div>
+                          </>
                           );
                         })()}
                       </div>

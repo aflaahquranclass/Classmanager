@@ -140,15 +140,56 @@ export async function sendWelcome(student, teacherName, templateBody, dvNames) {
 // Student portal login details (Student ID + one-time password) for one
 // student, by SMS and email if they have them. Returns { ok, message }.
 export async function sendPortalLogin(student, password) {
+  return sendPortalLoginTexts([{ student, password }]);
+}
+
+// The login message for one student with their one-time password, in the
+// wording under Notifications → Templates → Student portal login.
+export async function portalLoginText(student, password) {
   const tpl = (await loadTemplates()).portal_login?.body?.trim() || DEFAULT_TEMPLATE_BODIES.portal_login;
-  const body = fillTemplate(tpl, student, { password, dvNames: await loadDvNames() });
+  return fillTemplate(tpl, student, { password, dvNames: await loadDvNames() });
+}
+
+// items: [{ student, password }] → one notification, SMS / email to each.
+async function sendPortalLoginTexts(items) {
+  const tpl = (await loadTemplates()).portal_login?.body?.trim() || DEFAULT_TEMPLATE_BODIES.portal_login;
+  const dvNames = await loadDvNames();
+  const recipients = items.map(({ student: s, password }) => ({
+    student_id: s.id, name: s.name, phone: s.phone, email: s.email,
+    body: fillTemplate(tpl, s, { password, dvNames }),
+  }));
+  const one = items.length === 1 ? items[0].student : null;
   const result = await createNotification({
-    title: "Aflaah Student Portal login", body, audience: "portal_login", audienceLabel: `Portal login — ${student.name}`,
-    inApp: false, sms: !!student.phone, email: !!student.email,
-    recipients: [{ student_id: student.id, name: student.name, phone: student.phone, email: student.email, body }],
+    title: "Aflaah Student Portal login", body: tpl, audience: "portal_login",
+    audienceLabel: one ? `Portal login — ${one.name}` : `Portal login — ${items.length} students`,
+    inApp: false, sms: recipients.some((r) => r.phone), email: recipients.some((r) => r.email),
+    recipients,
   });
-  if (result.ok) await forgetPassword(result.id, password);
+  if (result.ok) await forgetPassword(result.id, items.map((i) => i.password));
   return result;
+}
+
+// One click from Students: gives each student a new one-time password (making
+// their portal login if they have none — a student who already signs in gets
+// their password replaced) and sends it by SMS / email.
+// onProgress(done, total) while the logins are made.
+// Returns { ok, message, sent: [student ids], failed: [names] }.
+export async function issueAndSendPortalLogins(students, onProgress = () => {}) {
+  const items = [], failed = [];
+  let done = 0;
+  const queue = [...students];
+  const worker = async () => {
+    for (let s = queue.shift(); s; s = queue.shift()) {
+      const { data } = await supabase.functions.invoke("student-login", { body: { student_id: s.id } });
+      if (data?.password) items.push({ student: s, password: data.password });
+      else failed.push(s.name);
+      onProgress(++done, students.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, students.length) }, worker));
+  if (!items.length) return { ok: false, message: "Couldn't make the logins. Nothing was sent.", failed };
+  const res = await sendPortalLoginTexts(items);
+  return { ...res, sent: items.map((i) => i.student.id), failed };
 }
 
 // Automatic welcome when a student is added, if the admin turned it on.

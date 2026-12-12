@@ -34,7 +34,7 @@ export const TEMPLATES = [
   {
     key: "portal_login",
     label: "Student portal login",
-    hint: "Sent from Students → Edit with the student's Student ID and one-time password.",
+    hint: "Sent from Students → All students (Send login) or Students → Edit, with the student's Student ID and a new one-time password.",
     placeholders: ["name", "student_id", "password", "link"],
   },
 ];
@@ -59,7 +59,7 @@ export const STUDENT_PORTAL_LINK = "https://students.aflaahqc.com";
 export const DEFAULT_TEMPLATE_BODIES = {
   registration_welcome_dv: "އައްސަލާމް ޢަލައިކުމް.\n\nއަފްލާޙް ޤުރްއާން ކްލާހަށް ތިޔަ ދަރިވަރަށް މަރުޙަބާ ދަންނަވަމެވެ. ތިރީގައި ބަޔާންކުރެވިފައިވާ ކުލާހަށް ދަރިވަރު މިހާރު ވަނީ ރަޖިސްޓްރީ ކުރެވިފައެވެ. ކުލާސް ފެށުމުގެ ކުރިން، ކްލާހުގެ ވައިބަރ ގްރޫޕަށް ދަރިވަރު އެޑްކުރެވޭނެ ވާހަކަ ދަންނަވަމެވެ.\n\nކްލާހުގެ ތަފްޞީލު:\n• ކްލާސް: {class_type}\n• ކިޔަވައިދޭ ދުވަސްތައް: {days}\n• ގަޑި: {time}\n• މަހު ފީ: {fee}\n\nއިތުރު މަޢުލޫމާތެއް ސާފުކުރެއްވުމަށް 9715441 މި ނަންބަރުގެ ވައިބަރ މެދުވެރިކޮށް މެސެޖް ކުރެއްވުން އެދެމެވެ.\n\nމާތް ﷲ ތިޔަ ދަރިވަރުގެ ކިޔެވުމުގައި ބަރަކާތް ލައްވައި، ފުރިހަމަ ކާމިޔާބީ މިންވަރުކުރައްވާށިއެވެ! އާމީން.",
   registration_welcome: "Assalaamu alaikum.\n\nWelcome to Aflaah Quran Class. The student is now registered in the class below. Before the class starts, they will be added to the class Viber group.\n\nClass details:\n• Class: {class_type}\n• Days: {days}\n• Time: {time}\n• Monthly fee: {fee}\n\nFor more information, please message us on Viber at 9715441.\n\nMay Allah bless the student's studies and grant them full success. Ameen.",
-  portal_login: "Assalaamu alaikum {name}. Your Aflaah Student Portal login:\n{link}\nStudent ID: {student_id}\nOne-time password: {password}\nYou will choose your own password when you sign in.",
+  portal_login: "Assalaamu Alaikum,\n\nStudent Login Information\n\nPlease find the student's login details below:\n\nStudent ID: {student_id}\nOnline Password: {password}\nWebsite: {link}\n\nJazaakAllahu Khairan.\n\nAflaah Quran Class Office Administration",
 };
 
 export const PLACEHOLDER_LABELS = {
