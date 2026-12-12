@@ -69,11 +69,11 @@ test("default Dhivehi registration welcome fills the class details", () => {
   assert.doesNotMatch(out, /\{\w+\}/);
 });
 
-test("portal login template fills name, Student ID, password and link", () => {
+test("portal login template fills Student ID, password and link", () => {
   const out = fillTemplate(DEFAULT_TEMPLATE_BODIES.portal_login, { name: "Ahmed", studentCode: "AQC0001" }, { password: "Ab7kP2mQ" });
-  assert.match(out, /Ahmed/);
   assert.match(out, /Student ID: AQC0001/);
-  assert.match(out, /One-time password: Ab7kP2mQ/);
+  assert.match(out, /Online Password: Ab7kP2mQ/);
+  assert.doesNotMatch(out, /\{\w+\}/);
   assert.match(out, /https:\/\/students\.aflaahqc\.com/);
 });
 
