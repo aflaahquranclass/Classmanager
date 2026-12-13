@@ -18,6 +18,7 @@ import { sendWelcomeOnAdd, sendPortalLogin, issueAndSendPortalLogins, portalLogi
 import { ProgramPicker, inProgramSection, classProgram } from "./thilawa/programs.jsx";
 import { hideSplash, LogoLoader } from "./splash.jsx";
 import AuthShell from "./AuthShell.jsx";
+import UnpaidMessage from "./payments/UnpaidMessage.jsx";
 import { useBackNav, useBackLayer } from "./useBackNav.js";
 import MobileTabBar from "./MobileTabBar.jsx";
 import TeacherDashboard from "./teacher/TeacherDashboard.jsx";
@@ -582,6 +583,7 @@ export default function App() {
   const [deletingKey, setDeletingKey] = useState(null); // `${month}:${scope}` while deleting
   const [backupLoadingKey, setBackupLoadingKey] = useState(null); // `${month}:${format}` while preparing
   const [financeView, setFinanceView] = useState("dashboard"); // dashboard | payments | slips | salaries | ledger | student
+  const [showUnpaidMessage, setShowUnpaidMessage] = useState(false); // Finance → Message unpaid
   const [finStudentSearch, setFinStudentSearch] = useState("");
   const [finClassSearch, setFinClassSearch] = useState("");
   const [finStudentId, setFinStudentId] = useState("");
@@ -6053,8 +6055,25 @@ export default function App() {
                       <button type="button" className="tp-btn-outline" style={{ width: "44px", padding: 0, justifyContent: "center", opacity: month <= FINANCE_START_MONTH ? 0.4 : 1 }} disabled={month <= FINANCE_START_MONTH} onClick={() => setMonth((m) => (m > FINANCE_START_MONTH ? shiftMonth(m, -1) : m))} aria-label="Previous month">‹</button>
                       <span className="tp-chip" style={{ minWidth: "140px", justifyContent: "center" }}>{monthLabel(month)}</span>
                       <button type="button" className="tp-btn-outline" style={{ width: "44px", padding: 0, justifyContent: "center" }} onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label="Next month">›</button>
+                      {role === "admin" && (() => {
+                        const unpaidCount = activeStudents.filter((s) => !monthData[s.id]?.paid).length;
+                        return (
+                          <button type="button" className="tp-btn-gradient" disabled={!unpaidCount} onClick={() => setShowUnpaidMessage(true)} title={unpaidCount ? `Send a message to the ${unpaidCount} students who haven't paid for ${monthLabel(month)}` : `Everyone has paid for ${monthLabel(month)}`}>
+                            <Megaphone size={16} aria-hidden="true" />Message unpaid ({unpaidCount})
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
+                  {showUnpaidMessage && role === "admin" && (
+                    <UnpaidMessage
+                      students={activeStudents.filter((s) => !monthData[s.id]?.paid)}
+                      teachers={teachers}
+                      monthKey={month}
+                      onClose={() => setShowUnpaidMessage(false)}
+                      showToast={showToast}
+                    />
+                  )}
 
                   {role === "admin" && (
                     <div className="tp-segment" role="group" aria-label="Finance view">
