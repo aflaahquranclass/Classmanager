@@ -7,6 +7,7 @@
 import { fetchVerses, BASMALA, SURAH_NAMES_AR } from "./quranText.js";
 import { describeAyah } from "./questions.js";
 import { reportTranslator, loadThaanaFont, THAANA_FONT } from "./reportStrings.js";
+import { mistakeCategory } from "../thilawa/engine.js";
 
 const UI_FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
 const QURAN_FONT = "UthmanicHafsReport";
@@ -39,6 +40,15 @@ function loadQuranFont() {
 
 // Questions saved from a scheduled exam carry their ayah range.
 export const hasPassages = (exam) => exam.questions.length > 0 && exam.questions.every((q) => Array.isArray(q.range));
+// A Thilawa exam is saved as one "question": the pages read and the words marked.
+export const isThilawaExam = (exam) => exam.questions.length === 1 && exam.questions[0].kind === "thilawa";
+// Its marked words, in reading order.
+export function thilawaMistakes(q) {
+  return [...(q.mistakes || [])].sort((x, y) => x.page - y.page || (x.line || 0) - (y.line || 0)
+    || cmpKey(x.verseKey, y.verseKey) || x.position - y.position);
+}
+const cmpKey = (a, b) => { const [s1, a1] = a.split(":").map(Number); const [s2, a2] = b.split(":").map(Number); return s1 - s2 || a1 - a2; };
+const pagesText = (q) => (q.toPage && q.toPage !== q.fromPage ? `${q.fromPage}–${q.toPage}` : `${q.fromPage}`);
 
 const isWord = (token) => /[ء-يٱ-ۓ]/.test(token);
 
@@ -109,7 +119,8 @@ const statusOf = (q, t) => (q.result === "correct"
 export async function buildPassageReport(exam, logoImg, { lang = "en", t = reportTranslator("en") } = {}) {
   const rtl = lang === "dv";
   await Promise.all([loadQuranFont(), rtl ? loadThaanaFont() : null]);
-  const passages = await Promise.all(exam.questions.map((q) => fetchVerses(q.range[0], q.range[1])));
+  const thilawa = isThilawaExam(exam);
+  const passages = thilawa ? [] : await Promise.all(exam.questions.map((q) => fetchVerses(q.range[0], q.range[1])));
   const measure = document.createElement("canvas").getContext("2d");
 
   // Thaana (Faruma) is drawn a few sizes larger and with taller lines so its vowel marks
@@ -122,7 +133,7 @@ export async function buildPassageReport(exam, logoImg, { lang = "en", t = repor
   const studentName = (rtl ? t.studentName(exam.studentName) : exam.studentName) || "—";
 
   // ---- measure ----
-  const blocks = exam.questions.map((q, i) => {
+  const blocks = thilawa ? [] : exam.questions.map((q, i) => {
     const [a, b] = q.range;
     const layout = layoutPassage(measure, passages[i], a, q.mistakes || []);
     measure.font = font(13);
@@ -135,14 +146,31 @@ export async function buildPassageReport(exam, logoImg, { lang = "en", t = repor
   measure.font = font(13);
   const comments = wrapText(measure, exam.comments || "—", INNER);
   measure.font = font(14);
-  const noteBody = wrapText(measure, t("noteBody", { student: studentName }), INNER - 40);
+  // The note says something different to a student who passed and one who didn't.
+  const passed = exam.finalResult === "pass";
+  const noteBody = wrapText(measure, t(passed ? "noteBody" : "noteBodyFail", { student: studentName }), INNER - 40);
+
+  // A Thilawa exam: the pages read, then each marked word under its page.
+  const thq = thilawa ? exam.questions[0] : null;
+  const thWords = thilawa ? thilawaMistakes(thq) : [];
+  const thRows = [];
+  if (thilawa) {
+    thRows.push({ kind: "area", h: 44 });
+    let page = null;
+    for (const m of thWords) {
+      if (m.page !== page) { page = m.page; thRows.push({ kind: "page", page, h: 40 }); }
+      thRows.push({ kind: "word", m, h: 52 });
+    }
+  }
+  const thilawaH = thRows.reduce((h, r) => h + r.h, 0) + (thilawa ? 24 : 0);
   // Header: logo centred on top, then the exam name, student, exam type and
   // date, and the result, each on its own centred line.
   const LOGO_H = logoImg ? 70 : 0;
   const examTitle = exam.examName ? t.examName(exam.examName) : t("title");
   // Exam type and date. The line is drawn left to right with the parts in
   // reverse for Dhivehi, so the type reads first and the date never flips.
-  const subParts = [exam.examType ? t(exam.examType === "new_juz" ? "examNewJuz" : "examMuraja") : "", exam.examDate].filter(Boolean);
+  const typeKey = { new_juz: "examNewJuz", thilawa: "examThilawa", muraja: "examMuraja" }[exam.examType || (thilawa ? "thilawa" : "")];
+  const subParts = [typeKey ? t(typeKey) : "", exam.examDate].filter(Boolean);
   const subLine = (rtl ? subParts.reverse() : subParts).join("   ·   ");
   const headLines = [
     { str: examTitle, size: 22, weight: 700, color: COLORS.navy, gap: rtl ? 40 : 34 },
@@ -153,7 +181,7 @@ export async function buildPassageReport(exam, logoImg, { lang = "en", t = repor
   const NOTE_LINE = rtl ? 40 : 26; // space from one note line to the next
   const noteH = 18 + 30 + noteBody.length * NOTE_LINE + 18 + 26;
   const commentsH = 30 + comments.length * LINE + 10;
-  const height = headerH + noteH + blocks.reduce((h, bl) => h + bl.height, 0) + commentsH + PAD;
+  const height = headerH + noteH + thilawaH + blocks.reduce((h, bl) => h + bl.height, 0) + commentsH + PAD;
 
   const canvas = document.createElement("canvas");
   const scale = 2;
@@ -206,7 +234,10 @@ export async function buildPassageReport(exam, logoImg, { lang = "en", t = repor
   ctx.fillText(badge, WIDTH / 2, y + 26);
   ctx.font = font(13, 600);
   ctx.fillStyle = COLORS.navy;
-  ctx.fillText(t("summary", { total: exam.questions.length, correct, wrong }), WIDTH / 2, y + 66);
+  const summary = thilawa
+    ? (thWords.length ? t("thilawaSummary", { n: thWords.length }) : t("thilawaNone"))
+    : t("summary", { total: exam.questions.length, correct, wrong });
+  ctx.fillText(summary, WIDTH / 2, y + 66);
   ctx.direction = "ltr";
   ctx.textAlign = "left";
   ctx.fillStyle = COLORS.rule;
@@ -221,12 +252,57 @@ export async function buildPassageReport(exam, logoImg, { lang = "en", t = repor
   ctx.fillRect(rtl ? WIDTH - PAD - 5 : PAD, y + 12, 5, cardH - 24);
   ctx.font = font(15, 700);
   ctx.fillStyle = COLORS.navy;
-  text(t("noteTitle", { student: studentName }), PAD + 22, y + 36);
+  text(t(passed ? "noteTitle" : "noteTitleFail", { student: studentName }), PAD + 22, y + 36);
   ctx.font = font(14);
   ctx.fillStyle = COLORS.text;
   noteBody.forEach((line, k) => text(line, PAD + 22, y + 48 + (k + 1) * NOTE_LINE - (rtl ? 8 : 6)));
   y += noteH;
   breaks.push(y);
+
+  // ---- Thilawa: pages read and the marked words ----
+  for (const row of thRows) {
+    if (row.kind === "area") {
+      ctx.font = font(16, 800);
+      ctx.fillStyle = COLORS.navy;
+      text(t("thilawaArea", { pages: pagesText(thq) }), PAD, y + 22);
+    } else if (row.kind === "page") {
+      box(PAD, y + 6, INNER, 28, 8, COLORS.titleBg, COLORS.titleBorder);
+      ctx.font = font(13, 700);
+      ctx.fillStyle = COLORS.titleText;
+      text(t("thilawaPage", { page: row.page }), PAD + 12, y + 25);
+    } else {
+      const { m } = row;
+      const cat = mistakeCategory(m.category);
+      // The word, right to left at the far end, in its mistake colour.
+      ctx.font = `${AR_SIZE}px ${QURAN_FONT}`;
+      const ww = ctx.measureText(m.wordText || "").width;
+      const wx = rtl ? PAD + 12 : WIDTH - PAD - 12 - ww;
+      roundRect(ctx, wx - 8, y + 6, ww + 16, 40, 8, cat ? cat.bg : COLORS.mistakeBg);
+      ctx.fillStyle = cat ? cat.fg : COLORS.mistakeText;
+      ctx.fillText(m.wordText || "", wx, y + 34);
+      // Where it is, and the kind of mistake.
+      ctx.font = font(13);
+      ctx.fillStyle = COLORS.text;
+      text(t("thilawaAyah", { ayah: m.verseKey }), PAD + 4, y + 31);
+      if (cat) {
+        ctx.font = `600 15px 'Noto Naskh Arabic', ${QURAN_FONT}, serif`;
+        const cw = ctx.measureText(cat.ar).width + 20;
+        const cx = PAD + 130;
+        box(cx, y + 13, cw, 26, 13, cat.bg);
+        ctx.fillStyle = cat.fg;
+        ctx.direction = "rtl";
+        ctx.textAlign = "center";
+        ctx.fillText(cat.ar, X(cx + cw / 2), y + 31);
+        ctx.direction = "ltr";
+        ctx.textAlign = "left";
+      }
+      ctx.fillStyle = COLORS.rule;
+      ctx.fillRect(PAD, y + row.h - 1, INNER, 1);
+    }
+    y += row.h;
+    breaks.push(y);
+  }
+  if (thilawa) { y += 24; breaks.push(y); }
 
   // ---- questions ----
   for (const bl of blocks) {

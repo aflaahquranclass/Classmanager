@@ -174,7 +174,10 @@ export function AutomaticTemplates({ students, teachers, showToast, onSent, onUs
   const { templates, setTemplates, dvNames } = useTemplateData();
   const sample = students.find((s) => s.className && s.schedule) || students[0];
   // Preview only: a made-up one-time password for {password}.
-  const ctx = (s) => ({ teacherName: teacherNameOf(teachers, s), monthKey: thisMonth(), dvNames, password: "Ab7kP2mQ" });
+  // and a made-up exam for the exam message.
+  const ctx = (s) => ({ teacherName: teacherNameOf(teachers, s), monthKey: thisMonth(), dvNames, password: "Ab7kP2mQ",
+    exam: { title: "Hifz Exam — December", date: "2026-12-20", start: "09:00", end: "09:30", examiner: teacherNameOf(teachers, s) || "Ustaz Ahmed",
+      parts: [{ exam_type: "new_juz", juz: [5] }, { exam_type: "muraja", juz: [1, 2, 3, 4] }] } });
 
   if (!templates) return <div className="lc-loading-row" style={{ marginBottom: "16px" }}><span className="lc-spinner"></span>Loading…</div>;
   return TEMPLATES.map((def) => (

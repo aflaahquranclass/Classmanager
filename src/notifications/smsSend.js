@@ -232,3 +232,27 @@ export async function sendRegistrationWelcome(student, text, password) {
   if (result.ok) await forgetPassword(result.id, password);
   return result;
 }
+
+// Exam message: each student in a scheduled exam gets their own date, time,
+// examiner and part(s) (Notifications → Templates → Exam schedule), by SMS,
+// email and in the student portal, whichever they have.
+// items: [{ student, exam: { title, date, start, end, examiner, parts } }] — one per student.
+// Returns { ok, message, sent: [student ids] }.
+export async function sendExamMessages(items, examTitle) {
+  const [templates, dvNames] = await Promise.all([loadTemplates(), loadDvNames()]);
+  const tpl = templates.exam_schedule?.body?.trim() || DEFAULT_TEMPLATE_BODIES.exam_schedule;
+  const reachable = items.filter(({ student: s }) => s.phone || s.email || s.userId);
+  if (!reachable.length) return { ok: false, message: "None of these students has a phone, email or portal login.", sent: [] };
+  const recipients = reachable.map(({ student: s, exam }) => ({
+    student_id: s.id, user_id: s.userId, name: s.name, phone: s.phone, email: s.email,
+    body: fillTemplate(tpl, s, { dvNames, exam: { ...exam, examinerDv: dvNames[exam.examiner] } }),
+  }));
+  const dv = /[ހ-޿]/.test(tpl);
+  const result = await createNotification({
+    title: dv ? "އިމްތިޙާނުގެ ތާވަލު" : `Exam schedule — ${examTitle}`, body: tpl, audience: "exam_schedule",
+    audienceLabel: reachable.length === 1 ? `Exam — ${reachable[0].student.name}` : `Exam — ${examTitle} (${reachable.length} students)`,
+    inApp: recipients.some((r) => r.user_id), sms: recipients.some((r) => r.phone), email: recipients.some((r) => r.email),
+    recipients,
+  });
+  return { ...result, sent: result.ok ? reachable.map((i) => i.student.id) : [] };
+}

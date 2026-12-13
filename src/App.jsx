@@ -4,10 +4,11 @@ import { supabase, passwordRecoveryLink, authLinkError } from "./supabaseClient.
 import { TP, TP_SHARED_STYLES, TP_LOGO_FULL_WHITE_URL, TP_PATTERN_SIDEBAR_URL, TP_PATTERN_MAIN_URL, MONTH_NAMES, monthLabel, shiftMonth, fmtMoney, SearchableSelect } from "./shared.jsx";
 import { PORTAL } from "./portal.js";
 import { maldivesMonth, maldivesToday } from "./dates.js";
-import { AdminExamScheduler, TeacherScheduledExams, QuestionCard, Passage, examCss, questionKindLabel } from "./exams/ExamUI.jsx";
+import { AdminExamScheduler, AdminPassedStudents, TeacherScheduledExams, QuestionCard, Passage, examCss, questionKindLabel } from "./exams/ExamUI.jsx";
+import { ThilawaExamMarking, ThilawaExamResult } from "./exams/ThilawaExam.jsx";
 import { examTypeLabel, questionRange } from "./exams/questions.js";
 import { confirmDialog, chooseDialog } from "./ConfirmDialog.jsx";
-import { buildPassageReport, canvasToPagedPdf, hasPassages } from "./exams/examReport.js";
+import { buildPassageReport, canvasToPagedPdf, hasPassages, isThilawaExam } from "./exams/examReport.js";
 import { dhivehiRemarks } from "./exams/dhivehiRemarks.js";
 import { useRemarkLanguage, RemarkLanguageSwitch, RemarkInput } from "./exams/DhivehiInput.jsx";
 import { REPORT_LANGUAGES, loadReportOverrides, reportTranslator } from "./exams/reportStrings.js";
@@ -886,6 +887,8 @@ export default function App() {
   const [examView, setExamView] = useState("scheduled"); // scheduled | details | history
   // The admin-scheduled exam being marked (exam_candidates row), if any.
   const [examCandidate, setExamCandidate] = useState(null);
+  // A scheduled Thilawa exam being marked: { candidate, report } (report when editing).
+  const [thilawaExam, setThilawaExam] = useState(null);
   const [scheduledExamsReload, setScheduledExamsReload] = useState(0);
   const [examStudentName, setExamStudentName] = useState("");
   const [examDate, setExamDate] = useState(maldivesToday);
@@ -1558,6 +1561,7 @@ export default function App() {
     setExamFinalResult(null);
     setEditingExamId(null);
     setExamCandidate(null);
+    setThilawaExam(null);
   };
 
   // Loads a previously-submitted report back into the form so the teacher can
@@ -1565,8 +1569,9 @@ export default function App() {
   const startEditExam = async (exam) => {
     // A report from an admin-scheduled exam reopens with its question passages.
     const { data: candidate } = await supabase.from("exam_candidates")
-      .select("*, exam_sessions(title, exam_date, exam_type)").eq("report_id", exam.id).maybeSingle();
+      .select("*, exam_sessions(title, exam_date, kind)").eq("report_id", exam.id).maybeSingle();
     if (candidate) { startScheduledExam(candidate, exam); return; }
+    if (isThilawaExam(exam)) { showToast("This Thilawa exam was removed from its schedule, so it can't be edited."); return; }
     resetExamForm();
     setExamStudentName(exam.studentName);
     setExamDate(exam.examDate);
@@ -1586,6 +1591,11 @@ export default function App() {
   // result for editing; resubmitting updates the same report.
   const startScheduledExam = (candidate, report = null) => {
     resetExamForm();
+    if (candidate.exam_type === "thilawa") {
+      setThilawaExam({ candidate, report });
+      setExamView("details");
+      return;
+    }
     setExamCandidate(candidate);
     setExamStudentName(candidate.student_name);
     setExamDate(report?.examDate || candidate.exam_sessions.exam_date);
@@ -3040,12 +3050,12 @@ export default function App() {
   // Adds the scheduled exam's name and type (from exam_sessions) for the report header.
   const withExamSession = async (exam) => {
     const { data } = await supabase.from("exam_candidates")
-      .select("exam_sessions(title, exam_type)").eq("report_id", exam.id).maybeSingle();
+      .select("exam_type, exam_sessions(title)").eq("report_id", exam.id).maybeSingle();
     const session = data?.exam_sessions;
-    return session ? { ...exam, examName: session.title, examType: session.exam_type } : exam;
+    return session ? { ...exam, examName: session.title, examType: data.exam_type } : exam;
   };
   const downloadExamReportAsImage = async (exam, teacherLabel, filename) => {
-    if (!hasPassages(exam)) { downloadCanvasAsImage(buildExamReportCanvas(exam, teacherLabel).canvas, filename); return; }
+    if (!hasPassages(exam) && !isThilawaExam(exam)) { downloadCanvasAsImage(buildExamReportCanvas(exam, teacherLabel).canvas, filename); return; }
     try {
       showToast("Preparing the report…");
       const { canvas } = await buildPassageReport(await withExamSession(exam), logoImg);
@@ -3055,7 +3065,7 @@ export default function App() {
     }
   };
   const downloadExamReportAsPDF = async (exam, teacherLabel, filename) => {
-    if (!hasPassages(exam)) {
+    if (!hasPassages(exam) && !isThilawaExam(exam)) {
       const { canvas, width, height } = buildExamReportCanvas(exam, teacherLabel);
       downloadCanvasAsPDF(canvas, width, height, filename);
       return;
@@ -4371,6 +4381,10 @@ export default function App() {
 
                     {examView === "scheduled" ? (
                       <TeacherScheduledExams key={scheduledExamsReload} teacherId={loggedInTeacherId} onStart={startScheduledExam} onEdit={editScheduledExam} showToast={showToast} />
+                    ) : examView === "details" && thilawaExam ? (
+                      <ThilawaExamMarking key={thilawaExam.candidate.id} candidate={thilawaExam.candidate} report={thilawaExam.report} teacherId={loggedInTeacherId} showToast={showToast}
+                        onCancel={() => { resetExamForm(); setExamView("scheduled"); }}
+                        onDone={() => { resetExamForm(); setScheduledExamsReload((n) => n + 1); setExamReportsLoaded(false); setExamView("scheduled"); }} />
                     ) : examView === "details" ? (
                       <div className="lc-card">
                         <style>{examCss()}</style>
@@ -4382,7 +4396,7 @@ export default function App() {
                         </div>
                         {examCandidate && (
                           <div style={{ background: C.v, border: "1px solid #D3E9F7", borderRadius: "12px", padding: "10px 14px", fontSize: "13px", color: C.f, marginBottom: "16px" }}>
-                            {examCandidate.exam_sessions.title} ({examTypeLabel(examCandidate.exam_sessions.exam_type)}) · {fmtTime12(examCandidate.start_time.slice(0, 5))}
+                            {examCandidate.exam_sessions.title} ({examTypeLabel(examCandidate.exam_type)}) · {fmtTime12(examCandidate.start_time.slice(0, 5))}
                             {examCandidate.end_time ? `–${fmtTime12(examCandidate.end_time.slice(0, 5))}` : ""} · Juz {examCandidate.juz.join(", ")}.
                             {" "}Read out the highlighted ayah of each question; when the student finishes, mark it Correct or Not correct.
                           </div>
@@ -4636,6 +4650,9 @@ export default function App() {
                         </div>
                         <div style={{ marginBottom: "16px" }}>{resultBadge(viewingExam.finalResult)}</div>
 
+                        {isThilawaExam(viewingExam) ? (
+                          <div style={{ marginBottom: "16px" }}><ThilawaExamResult q={viewingExam.questions[0]} /></div>
+                        ) : (<>
                         <div style={{ fontSize: "13px", fontWeight: 700, marginBottom: "8px" }}>Questions</div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" }}>
                           {viewingExam.questions.length === 0 ? (
@@ -4662,6 +4679,7 @@ export default function App() {
                             </div>
                           ))}
                         </div>
+                        </>)}
 
                         <div style={{ fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}>Recitation comments</div>
                         <div style={{ fontSize: "13px", color: viewingExam.comments ? C.w : C.a, marginBottom: "18px", whiteSpace: "pre-wrap" }}>
@@ -7381,7 +7399,7 @@ export default function App() {
               {section === "exams" && role === "admin" && (() => {
                 const examTabs = (
                   <div className="tp-segment" role="group" aria-label="Exams view" style={{ margin: 0 }}>
-                    {[["schedule", "Schedule Exams"], ["reports", "Exam Reports"]].map(([key, label]) => (
+                    {[["schedule", "Schedule Exams"], ["reports", "Exam Reports"], ["passed", "Passed Students"]].map(([key, label]) => (
                       <button key={key} type="button" aria-pressed={adminExamTab === key}
                         className={`tp-segment-btn ${adminExamTab === key ? "tp-segment-btn-active" : ""}`}
                         onClick={() => { setAdminExamTab(key); if (key === "reports") setAdminExamReportsLoaded(false); }}>
@@ -7392,6 +7410,9 @@ export default function App() {
                 );
                 if (adminExamTab === "schedule") {
                   return <AdminExamScheduler students={students} teachers={teachers} showToast={showToast} tabs={examTabs} />;
+                }
+                if (adminExamTab === "passed") {
+                  return <AdminPassedStudents students={students} teachers={teachers} showToast={showToast} tabs={examTabs} />;
                 }
                 const q = adminExamSearch.trim().toLowerCase();
                 const filteredExams = adminExamReports
@@ -7429,7 +7450,7 @@ export default function App() {
                         <span className="tp-title-icon" aria-hidden="true"><FileText size={22} /></span>
                         <div>
                           <h1 className="tp-title">Exam Reports</h1>
-                          <div className="tp-subtext" style={{ margin: 0 }}>Hifz exams submitted by every teacher</div>
+                          <div className="tp-subtext" style={{ margin: 0 }}>Hifz and Thilawa exams submitted by every teacher</div>
                         </div>
                       </div>
                       {examTabs}
@@ -7537,6 +7558,9 @@ export default function App() {
                           </div>
                           <div style={{ marginBottom: "16px" }}>{resultBadge(viewingExam.finalResult)}</div>
 
+                          {isThilawaExam(viewingExam) ? (
+                            <div style={{ marginBottom: "16px" }}><ThilawaExamResult q={viewingExam.questions[0]} /></div>
+                          ) : (<>
                           <div style={{ fontSize: "13px", fontWeight: 700, marginBottom: "8px" }}>Questions</div>
                           <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "16px" }}>
                             {viewingExam.questions.length === 0 ? (
@@ -7563,6 +7587,7 @@ export default function App() {
                               </div>
                             ))}
                           </div>
+                          </>)}
 
                           <div style={{ fontSize: "13px", fontWeight: 700, marginBottom: "6px" }}>Recitation comments</div>
                           <div style={{ fontSize: "13px", color: viewingExam.comments ? C.w : C.a, marginBottom: "18px", whiteSpace: "pre-wrap" }}>

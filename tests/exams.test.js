@@ -186,3 +186,34 @@ test("Thaana remarks get Dhivehi punctuation and spacing", async () => {
   assert.equal(tidyThaana("ރަނގަޅު , ނަމަވެސް  މަދުން?"), "ރަނގަޅު، ނަމަވެސް މަދުން؟");
   assert.equal(tidyThaana("Good, well done?"), "Good, well done?");
 });
+
+// ---- exam parts and the exam message ----
+import { describePart, describePageRange, examTypeLabel } from "../src/exams/questions.js";
+import { fillTemplate, DEFAULT_TEMPLATE_BODIES } from "../src/notifications/templates.js";
+
+test("a part says what it covers: juz for Hifz, pages for Thilawa", () => {
+  assert.equal(describePart({ exam_type: "new_juz", juz: [30, 29] }), "Juz 29, 30");
+  assert.equal(describePart({ exam_type: "thilawa", from_page: 582, to_page: 584 }), "Pages 582–584");
+  assert.equal(describePageRange(12, 12), "Page 12");
+  assert.equal(examTypeLabel("thilawa"), "Thilawa exam");
+  assert.equal(examTypeLabel("muraja"), "Muraja'ah exam");
+});
+
+test("the exam message fills in the student's own date, time, examiner and parts", () => {
+  const exam = { title: "Hifz Exam — December", date: "2026-12-20", start: "09:00:00", end: "09:30:00", examiner: "Ahmed",
+    parts: [{ exam_type: "new_juz", juz: [5] }, { exam_type: "muraja", juz: [2, 1] }] };
+  const text = fillTemplate(DEFAULT_TEMPLATE_BODIES.exam_schedule, { name: "Aisha" }, { exam });
+  assert.match(text, /Assalaamu Alaikum Aisha,/);
+  assert.match(text, /Exam: Hifz Exam — December/);
+  assert.match(text, /Part: New juz \(Juz 5\) and Muraja'ah \(Juz 1, 2\)/);
+  assert.match(text, /Date: Sunday, 20 December 2026/);
+  assert.match(text, /Time: 9:00 AM - 9:30 AM/);
+  assert.match(text, /Examiner: Ahmed/);
+  assert.doesNotMatch(text, /\{\w+\}/);
+});
+
+test("a Dhivehi exam message gets the details in Dhivehi", () => {
+  const exam = { date: "2026-12-20", start: "20:00", end: "", examiner: "Ahmed", examinerDv: "އަޙްމަދު", parts: [{ exam_type: "thilawa", from_page: 3, to_page: 4 }] };
+  const text = fillTemplate("{exam_date} · {exam_time} · {examiner} · {exam_parts}", { name: "Aisha" }, { exam, dv: true });
+  assert.equal(text, "އާދިއްތަ 20 ޑިސެމްބަރު 2026 · ރޭގަނޑު 8:00 · އަޙްމަދު · ތިލާވަތު (ޞަފްޙާ 3–4)");
+});

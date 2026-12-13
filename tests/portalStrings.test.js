@@ -10,7 +10,7 @@ import { EXAM_TYPES } from "../src/exams/questions.js";
 const FILES = [
   "src/StudentPortal.jsx", "src/StudentHome.jsx", "src/MobileTabBar.jsx", "src/StudentRecords.jsx", "src/HifzTracker.jsx",
   "src/thilawa/ThilawaHome.jsx", "src/thilawa/ThilawaStudent.jsx", "src/thilawa/ClassThilawa.jsx", "src/thilawa/MushafPage.jsx",
-  "src/thilawa/LettersPanel.jsx", "src/exams/ExamUI.jsx", "src/notifications/NotificationBell.jsx", "src/MyHifzPlan.jsx",
+  "src/thilawa/LettersPanel.jsx", "src/exams/ExamUI.jsx", "src/exams/ThilawaExam.jsx", "src/notifications/NotificationBell.jsx", "src/MyHifzPlan.jsx",
 ];
 
 // The string literals in the first argument of each t( / tr( call.
@@ -41,7 +41,7 @@ function phrasesIn(source) {
 
 // Phrases passed to t() through a variable.
 const FROM_DATA = [
-  ...Object.values(ACTIVITY_TITLES), ...LEVELS.map((l) => l.label), "Not assessed yet", ...Object.values(EXAM_TYPES).map((x) => x.label),
+  ...Object.values(ACTIVITY_TITLES), ...LEVELS.map((l) => l.label), "Not assessed yet", ...Object.values(EXAM_TYPES).map((x) => x.label), "Thilawa exam",
   "Done", "Finished", "Not done yet", "To do", "Short", "Hifz", "Long", "Thilawa",
   "done", "today", "still to come", "missed", "Present", "Absent", "Rescheduled", "Cancelled", "Waiting for check", "Verified", "Rejected",
   "Dashboard", "Hifz Tracker", "Hifz progress", "Class", "Teacher's Reading", "Free Reading", "Thilawa progress", "Check my Reading", "Attendance", "Exams", "Finance",

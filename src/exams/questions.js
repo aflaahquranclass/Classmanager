@@ -26,7 +26,14 @@ export const EXAM_TYPES = {
   muraja: { label: "Muraja'ah exam", surahEnd: 1 },
   new_juz: { label: "New juz exam", surahEnd: 3 },
 };
-export const examTypeLabel = (type) => EXAM_TYPES[type]?.label || EXAM_TYPES.muraja.label;
+// Exam parts a student can be given: the two Hifz kinds, and Thilawa (reading
+// a page range of the Mushaf, marked word by word).
+export const THILAWA_EXAM_LABEL = "Thilawa exam";
+export const examTypeLabel = (type) => (type === "thilawa" ? THILAWA_EXAM_LABEL : EXAM_TYPES[type]?.label || EXAM_TYPES.muraja.label);
+// "Pages 12–14" / "Page 12"
+export const describePageRange = (from, to) => (!from ? "—" : to && to !== from ? `Pages ${from}–${to}` : `Page ${from}`);
+// What a part covers: "Juz 29, 30" or "Pages 12–14".
+export const describePart = (c) => (c.exam_type === "thilawa" ? describePageRange(c.from_page, c.to_page) : describeJuzList(c.juz));
 
 // SURAH_FIRST[s - 1] = global number of ayah 1 of surah s (with a sentinel at the end).
 const SURAH_FIRST = SURAH_AYAH_COUNTS.reduce((acc, n, i) => [...acc, acc[i] + n], [1]);

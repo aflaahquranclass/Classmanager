@@ -37,6 +37,12 @@ export const TEMPLATES = [
     hint: "Sent from Students → All students (Send login) or Students → Edit, with the student's Student ID and a new one-time password.",
     placeholders: ["name", "student_id", "password", "link"],
   },
+  {
+    key: "exam_schedule",
+    label: "Exam schedule",
+    hint: "Sent from Exams → Schedule Exams (Send exam message) to every student in an exam, with their own date, time, examiner and part. Write it in Dhivehi and the details come out in Dhivehi.",
+    placeholders: ["name", "student_id", "exam", "exam_parts", "exam_date", "exam_time", "examiner"],
+  },
 ];
 
 // Student details that can go into a message written under Send or a saved
@@ -59,6 +65,7 @@ export const STUDENT_PORTAL_LINK = "https://students.aflaahqc.com";
 export const DEFAULT_TEMPLATE_BODIES = {
   registration_welcome_dv: "އައްސަލާމް ޢަލައިކުމް.\n\nއަފްލާޙް ޤުރްއާން ކްލާހަށް ތިޔަ ދަރިވަރަށް މަރުޙަބާ ދަންނަވަމެވެ. ތިރީގައި ބަޔާންކުރެވިފައިވާ ކުލާހަށް ދަރިވަރު މިހާރު ވަނީ ރަޖިސްޓްރީ ކުރެވިފައެވެ. ކުލާސް ފެށުމުގެ ކުރިން، ކްލާހުގެ ވައިބަރ ގްރޫޕަށް ދަރިވަރު އެޑްކުރެވޭނެ ވާހަކަ ދަންނަވަމެވެ.\n\nކްލާހުގެ ތަފްޞީލު:\n• ކްލާސް: {class_type}\n• ކިޔަވައިދޭ ދުވަސްތައް: {days}\n• ގަޑި: {time}\n• މަހު ފީ: {fee}\n\nއިތުރު މަޢުލޫމާތެއް ސާފުކުރެއްވުމަށް 9715441 މި ނަންބަރުގެ ވައިބަރ މެދުވެރިކޮށް މެސެޖް ކުރެއްވުން އެދެމެވެ.\n\nމާތް ﷲ ތިޔަ ދަރިވަރުގެ ކިޔެވުމުގައި ބަރަކާތް ލައްވައި، ފުރިހަމަ ކާމިޔާބީ މިންވަރުކުރައްވާށިއެވެ! އާމީން.",
   registration_welcome: "Assalaamu alaikum.\n\nWelcome to Aflaah Quran Class. The student is now registered in the class below. Before the class starts, they will be added to the class Viber group.\n\nClass details:\n• Class: {class_type}\n• Days: {days}\n• Time: {time}\n• Monthly fee: {fee}\n\nFor more information, please message us on Viber at 9715441.\n\nMay Allah bless the student's studies and grant them full success. Ameen.",
+  exam_schedule: "Assalaamu Alaikum {name},\n\nYour exam has been scheduled. Please find the details below:\n\nExam: {exam}\nPart: {exam_parts}\nDate: {exam_date}\nTime: {exam_time}\nExaminer: {examiner}\n\nPlease come 10 minutes before your time. May Allah make it easy for you.\n\nAflaah Quran Class Office Administration",
   portal_login: "Assalaamu Alaikum,\n\nStudent Login Information\n\nPlease find the student's login details below:\n\nStudent ID: {student_id}\nOnline Password: {password}\nWebsite: {link}\n\nJazaakAllahu Khairan.\n\nAflaah Quran Class Office Administration",
 };
 
@@ -66,6 +73,7 @@ export const PLACEHOLDER_LABELS = {
   name: "Student name", student_id: "Student ID", class: "Class", class_type: "Class type chosen", teacher: "Teacher",
   days: "Class days", time: "Class time", fee: "Monthly fee", month: "Month",
   password: "One-time password", link: "Portal link", login: "Login details",
+  exam: "Exam name", exam_parts: "Exam part (juz / pages)", exam_date: "Exam date", exam_time: "Exam time", examiner: "Examiner",
 };
 
 // Email subject lines, in the template's language.
@@ -160,9 +168,41 @@ export const PASSWORD_WORDING = {
   later: { en: "•••••••• (made when you send)", dv: "•••••••• (ފޮނުވާއިރު ހެދޭނެ)" },
 };
 
+// The exam details of a student's exam message ({exam}, {exam_date}, …).
+// exam: { title, date ("2026-12-20"), start / end ("09:00"), examiner, parts: [{ exam_type, juz, from_page, to_page }] }
+const DAY_KEYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const PART_NAMES = { new_juz: { en: "New juz", dv: "އައު ޖުޒު" }, muraja: { en: "Muraja'ah", dv: "މުރާޖަޢާ" }, thilawa: { en: "Thilawa", dv: "ތިލާވަތު" } };
+function examPartText(p, dv) {
+  const name = (PART_NAMES[p.exam_type] || PART_NAMES.muraja)[dv ? "dv" : "en"];
+  const what = p.exam_type === "thilawa"
+    ? (p.to_page && p.to_page !== p.from_page ? `${dv ? "ޞަފްޙާ" : "Pages"} ${p.from_page}–${p.to_page}` : `${dv ? "ޞަފްޙާ" : "Page"} ${p.from_page}`)
+    : `${dv ? "ޖުޒު" : "Juz"} ${[...(p.juz || [])].sort((a, b) => a - b).join(", ")}`;
+  return `${name} (${what})`;
+}
+export function examValues(exam, dv) {
+  if (!exam) return {};
+  const [y, m, d] = (exam.date || "").split("-").map(Number);
+  const day = y ? DAY_KEYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] : null;
+  const date = !y ? "" : dv ? `${DAYS_DV[day]} ${d} ${MONTHS_DV[m - 1]} ${y}` : `${DAYS_EN[day]}, ${d} ${MONTHS_EN[m - 1]} ${y}`;
+  const start = (exam.start || "").slice(0, 5), end = (exam.end || "").slice(0, 5);
+  const plainDv = (t) => { const [h, mm] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(mm || 0).padStart(2, "0")}`; };
+  const time = !start ? "" : dv
+    ? (end ? timeRangeDv(start, end) : `${partOfDayDv(Number(start.split(":")[0]))} ${plainDv(start)}`)
+    : (end ? `${time12(start)} - ${time12(end)}` : time12(start));
+  const parts = (exam.parts || []).map((p) => examPartText(p, dv));
+  return {
+    exam: exam.title || "",
+    exam_date: date,
+    exam_time: time,
+    examiner: exam.examiner ? (dv ? exam.examinerDv || nameToThaana(exam.examiner) : exam.examiner) : "",
+    exam_parts: dv ? listDv(parts) : parts.join(" and "),
+  };
+}
+
 // student: { name, studentCode, className, fee, schedule: { days, startTime, endTime } }
 // ctx: { teacherName, monthKey ("2026-10"), dvNames: { [englishName]: thaana }, password,
 //        classType: { category, ageGroup } (website registrations),
+//        exam: a scheduled exam's details (see examValues),
 //        dv: true / false — the message's language when the caller knows it
 //        (a Dhivehi message may be just "{name}") }
 export function fillTemplate(body, student, ctx = {}) {
@@ -184,6 +224,7 @@ export function fillTemplate(body, student, ctx = {}) {
     password: ctx.password || "",
     link: STUDENT_PORTAL_LINK,
     login: loginDetails(student.studentCode, dv),
+    ...examValues(ctx.exam, dv),
   };
   return body.replace(/\{(\w+)\}/g, (all, key) => (key in values ? values[key] : all)).replace(/[ \t]{2,}/g, " ").trim();
 }

@@ -15,12 +15,18 @@ export const REPORT_LANGUAGES = [
 // group: heading the phrase is listed under in the admin Language page.
 // hint: what the phrase is / which placeholders it takes.
 export const REPORT_STRINGS = [
-  { key: "noteTitle", group: "Note to the student", hint: "Title of the note card shown before the questions. {student} = student's name.",
-    en: "A note for {student}",
-    dv: "{student} އަށް ނޯޓެއް" },
-  { key: "noteBody", group: "Note to the student", hint: "The short (about 3 line) note shown before the questions. {student} = student's name.",
+  { key: "noteTitle", group: "Note to the student — passed", hint: "Title of the note shown before the questions when the student PASSED. {student} = student's name.",
+    en: "Congratulations, {student}!",
+    dv: "{student} އަށް މަބްރޫކް!" },
+  { key: "noteBody", group: "Note to the student — passed", hint: "The short (about 3 line) note when the student PASSED. {student} = student's name.",
     en: "May Allah bless your effort in memorising His Book. Every ayah you learn is a light for you in this life and the next. Keep revising every day, stay patient and never give up — we are proud of you.",
     dv: "ﷲ ގެ ފޮތް ހިފްޒުކުރުމަށް ތިބާ ކުރާ މަސައްކަތުގައި ﷲ ބަރަކާތް ލައްވާށި. ތިބާ ދަސްކުރާ ކޮންމެ އާޔަތަކީ ދުނިޔެއާއި އާޚިރަތުގައި ތިބާއަށް ލިބޭ އަލިކަމެކެވެ. ކޮންމެ ދުވަހަކު މުރާޖަޢާ ކުރައްވާ، ކެތްތެރިވެ، ހިތްވަރާއެކު ކުރިއަށް ގޮސް ލައްވާށެވެ. ތިބާއާ މެދު އަހަރެމެން ފަޚުރުވެރިވަމެވެ." },
+  { key: "noteTitleFail", group: "Note to the student — not passed", hint: "Title of the note shown before the questions when the student DID NOT PASS. {student} = student's name.",
+    en: "A note for {student}",
+    dv: "{student} އަށް ނޯޓެއް" },
+  { key: "noteBodyFail", group: "Note to the student — not passed", hint: "The short (about 3 line) note when the student DID NOT PASS. {student} = student's name.",
+    en: "You worked hard for this exam, and every effort for the Book of Allah is rewarded. Look at the marked mistakes with your teacher, revise those parts every day, and try again — in sha Allah you will pass next time. We believe in you.",
+    dv: "މި އިމްތިޙާނަށް ތިބާ ވަރަށް މަސައްކަތްކުރެއްވިއެވެ. ﷲ ގެ ފޮތަށް ކުރާ ކޮންމެ މަސައްކަތަކަށް ޘަވާބު ލިބޭނެއެވެ. ފާހަގަކުރެވިފައިވާ ކުށްތައް މުދައްރިސާއެކު ބައްލަވާ، އެ ބައިތައް ކޮންމެ ދުވަހަކު މުރާޖަޢާ ކުރައްވާށެވެ. އިންޝާ ﷲ ދެން ފާސްވެވޭނެއެވެ. ތިބާއަށް އަހަރެމެން އިތުބާރުކުރަމެވެ." },
 
   { key: "title", group: "Header", hint: "Report title, used when the exam has no name.",
     en: "Hifz Exam Report", dv: "ހިފްޒު އިމްތިޙާނުގެ ރިޕޯޓް" },
@@ -28,6 +34,8 @@ export const REPORT_STRINGS = [
     en: "Muraja'ah exam", dv: "މުރާޖަޢާ އިމްތިޙާން" },
   { key: "examNewJuz", group: "Header", hint: "Exam type shown under the student's name.",
     en: "New juz exam", dv: "އައު ޖުޒުގެ އިމްތިޙާން" },
+  { key: "examThilawa", group: "Header", hint: "Exam type shown under the student's name.",
+    en: "Thilawa exam", dv: "ތިލާވަތުގެ އިމްތިޙާން" },
   { key: "pass", group: "Header", hint: "Final result badge when passed.",
     en: "PASS", dv: "ފާސް" },
   { key: "notPassed", group: "Header", hint: "Final result badge when not passed.",
@@ -51,6 +59,16 @@ export const REPORT_STRINGS = [
     en: "Not marked", dv: "ފާހަގަނުކުރެވޭ" },
   { key: "remark", group: "Questions", hint: "Label before the teacher's remark.",
     en: "Remark: ", dv: "ރިމާކް: " },
+  { key: "thilawaArea", group: "Thilawa exam", hint: "The part of the Mushaf read. {pages} = page numbers.",
+    en: "Pages {pages}", dv: "ޞަފްޙާ {pages}" },
+  { key: "thilawaSummary", group: "Thilawa exam", hint: "Count of marked words. {n} = number.",
+    en: "{n} mistakes marked", dv: "{n} ކުށް ފާހަގަކުރެވިފައި" },
+  { key: "thilawaNone", group: "Thilawa exam", hint: "When no mistake was marked.",
+    en: "No mistakes marked", dv: "އެއްވެސް ކުށެއް ފާހަގަ ނުކުރެވޭ" },
+  { key: "thilawaPage", group: "Thilawa exam", hint: "Heading over one page's mistakes. {page} = page number.",
+    en: "Page {page}", dv: "ޞަފްޙާ {page}" },
+  { key: "thilawaAyah", group: "Thilawa exam", hint: "Where a marked word is. {ayah} = surah:ayah.",
+    en: "Ayah {ayah}", dv: "އާޔަތް {ayah}" },
   { key: "comments", group: "Questions", hint: "Heading of the recitation comments at the end.",
     en: "RECITATION COMMENTS", dv: "ކިޔެވުމާ ބެހޭ ޚިޔާލު" },
 
@@ -65,7 +83,7 @@ export const examNameKey = (title) => `exam:${String(title || "").trim()}`;
 // (New Juz) → ހިފްޒު އިމްތިޙާން - އޮކްޓޫބަރު (އައު ޖުޒު)). Words it doesn't know are
 // kept as typed; the admin corrects the name under Admin → Language.
 const EXAM_WORDS = [
-  ["hifz exam", "ހިފްޒު އިމްތިޙާން"], ["new juz", "އައު ޖުޒު"], ["mid term", "މެދު ޓާރމް"], ["mid-term", "މެދު ޓާރމް"],
+  ["hifz exam", "ހިފްޒު އިމްތިޙާން"], ["thilawa exam", "ތިލާވަތުގެ އިމްތިޙާން"], ["new juz", "އައު ޖުޒު"], ["thilawa", "ތިލާވަތު"], ["tilawa", "ތިލާވަތު"], ["mid term", "މެދު ޓާރމް"], ["mid-term", "މެދު ޓާރމް"],
   ["examination", "އިމްތިޙާން"], ["exams", "އިމްތިޙާން"], ["exam", "އިމްތިޙާން"], ["test", "ޓެސްޓް"], ["hifz", "ހިފްޒު"], ["juz", "ޖުޒު"],
   ["muraja'ah", "މުރާޖަޢާ"], ["murajaah", "މުރާޖަޢާ"], ["muraja", "މުރާޖަޢާ"], ["revision", "މުރާޖަޢާ"],
   ["term", "ޓާރމް"], ["final", "ފައިނަލް"], ["quran", "ޤުރުއާން"], ["and", "އަދި"], ["new", "އައު"],

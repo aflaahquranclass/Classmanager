@@ -24,7 +24,7 @@ import { PORTAL_KEY_PREFIX } from "./portalLang.jsx";
 
 const SITE = "site_translations";
 const REPORT = "report_translations";
-const LONG_REPORT_KEYS = new Set(["noteBody", "summary", "range"]);
+const LONG_REPORT_KEYS = new Set(["noteBody", "noteBodyFail", "summary", "range"]);
 
 const TABS = [
   { key: "site", label: "Website", about: "Everything the public website says in Dhivehi. So far the home page, the menu and the footer are translated." },
@@ -307,7 +307,7 @@ export function AdminLanguage({ students = [], showToast }) {
             {list.map((it) => {
               const v = valueOf(it);
               const isDefault = v.en === it.en && v.dv === it.dv;
-              const rows = it.long ? (it.key === "noteBody" ? 4 : 2) : 1;
+              const rows = it.long ? (it.key.startsWith("noteBody") ? 4 : 2) : 1;
               return (
                 <div key={it.id} className={`lg-row ${v.checked ? "is-checked" : ""}`}>
                   <div className="lg-src">
