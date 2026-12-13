@@ -202,7 +202,8 @@ test("a part says what it covers: juz for Hifz, pages for Thilawa", () => {
 test("the exam message fills in the student's own date, time, examiner and parts", () => {
   const exam = { title: "Hifz Exam — December", date: "2026-12-20", start: "09:00:00", end: "09:30:00", examiner: "Ahmed",
     parts: [{ exam_type: "new_juz", juz: [5] }, { exam_type: "muraja", juz: [2, 1] }] };
-  const text = fillTemplate(DEFAULT_TEMPLATE_BODIES.exam_schedule, { name: "Aisha" }, { exam });
+  const body = "Assalaamu Alaikum {name},\n\nExam: {exam}\nPart: {exam_parts}\nDate: {exam_date}\nTime: {exam_time}\nExaminer: {examiner}";
+  const text = fillTemplate(body, { name: "Aisha" }, { exam });
   assert.match(text, /Assalaamu Alaikum Aisha,/);
   assert.match(text, /Exam: Hifz Exam — December/);
   assert.match(text, /Part: New juz \(Juz 5\) and Muraja'ah \(Juz 1, 2\)/);
@@ -216,4 +217,13 @@ test("a Dhivehi exam message gets the details in Dhivehi", () => {
   const exam = { date: "2026-12-20", start: "20:00", end: "", examiner: "Ahmed", examinerDv: "އަޙްމަދު", parts: [{ exam_type: "thilawa", from_page: 3, to_page: 4 }] };
   const text = fillTemplate("{exam_date} · {exam_time} · {examiner} · {exam_parts}", { name: "Aisha" }, { exam, dv: true });
   assert.equal(text, "އާދިއްތަ 20 ޑިސެމްބަރު 2026 · ރޭގަނޑު 8:00 · އަޙްމަދު · ތިލާވަތު (ޞަފްޙާ 3–4)");
+});
+
+test("the office's Dhivehi exam message gets each student's name, date and time", () => {
+  const exam = { title: "Hifz Exam", date: "2026-12-20", start: "20:00", end: "20:30", examiner: "Ahmed", parts: [{ exam_type: "new_juz", juz: [5] }] };
+  const text = fillTemplate(DEFAULT_TEMPLATE_BODIES.exam_schedule, { name: "Aisha" }, { exam, dvNames: { Aisha: "ޢާއިޝާ" } });
+  assert.match(text, /ދަރިވަރުގެ ނަން: ޢާއިޝާ\n/);
+  assert.match(text, /އިމްތިހާން އޮތް ދުވަސް: އާދިއްތަ 20 ޑިސެމްބަރު 2026\n/);
+  assert.match(text, /އިމްތިހާން އޮތް ވަގުތު: ރޭގަނޑު 8:00/);
+  assert.doesNotMatch(text, /\{\w+\}/);
 });
