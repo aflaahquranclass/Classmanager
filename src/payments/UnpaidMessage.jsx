@@ -11,7 +11,7 @@ import { TP, monthLabel, fmtMoney } from "../shared.jsx";
 import { confirmDialog } from "../ConfirmDialog.jsx";
 import { THAANA_FONT } from "../exams/reportStrings.js";
 import { thaanaChange, hasThaana } from "../notifications/thaanaKeyboard.js";
-import { PLACEHOLDER_LABELS, fillTemplate, smsParts, reminderSubject } from "../notifications/templates.js";
+import { PLACEHOLDER_LABELS, DEFAULT_TEMPLATE_BODIES, fillTemplate, smsParts, reminderSubject } from "../notifications/templates.js";
 import { loadTemplates, loadDvNames, createNotification } from "../notifications/smsSend.js";
 
 const PLACEHOLDERS = ["name", "student_id", "month", "fee", "class"];
@@ -29,7 +29,7 @@ export default function UnpaidMessage({ students, teachers, monthKey, onClose, s
 
   useEffect(() => {
     loadTemplates().then((t) => {
-      const saved = t.payment_reminder?.body || "";
+      const saved = t.payment_reminder?.body?.trim() || DEFAULT_TEMPLATE_BODIES.payment_reminder;
       setBody(saved);
       setDhivehi(hasThaana(saved));
     });

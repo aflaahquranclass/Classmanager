@@ -223,7 +223,7 @@ export function PaymentReminders({ students, teachers, showToast, onSent }) {
   // Reachable = has an address for at least one of the chosen channels (or the app).
   const reachable = (s) => (bySms && s.phone) || (byEmail && s.email) || (inApp && s.userId);
   const selected = unpaid.filter((s) => reachable(s) && !skip[s.id]);
-  const tpl = templates?.payment_reminder?.body || "";
+  const tpl = templates ? templates.payment_reminder?.body?.trim() || DEFAULT_TEMPLATE_BODIES.payment_reminder : "";
   const fill = (s) => fillTemplate(tpl, s, { teacherName: teacherNameOf(teachers, s), monthKey, dvNames });
 
   const send = async () => {
