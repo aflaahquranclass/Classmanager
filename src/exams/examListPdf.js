@@ -17,7 +17,7 @@ const FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 const ROW_LINE = 17; // line height inside a table cell
 const CELL_PAD = 8;
 
-// Column share of the table width, by column count (# · Time · Student · ID · Juz).
+// Column share of the table width (# · Time · Student · ID · Juz); a list may give its own.
 const COLS = [0.06, 0.23, 0.26, 0.13, 0.32];
 
 let logo = null;
@@ -46,10 +46,10 @@ function wrap(ctx, text, max) {
 }
 
 // Draws the list; a first pass with draw = false only measures the height.
-function paint(ctx, { title, subtitle, head, sections }, logoImg, draw) {
+function paint(ctx, { title, subtitle, head, sections, cols = COLS }, logoImg, draw) {
   const breaks = [];
   const inner = W - PAD * 2;
-  const widths = COLS.slice(0, head.length).map((c) => c * inner);
+  const widths = cols.slice(0, head.length).map((c) => c * inner);
   const xs = widths.map((_, i) => PAD + widths.slice(0, i).reduce((a, b) => a + b, 0));
   let y = 0;
 
@@ -96,11 +96,13 @@ function paint(ctx, { title, subtitle, head, sections }, logoImg, draw) {
 
   for (const sec of sections) {
     breaks.push(y); // a new page may start at an examiner, not between their name and table
-    y += 22;
-    if (draw) { ctx.fillStyle = "#176FD1"; ctx.fillRect(PAD, y - 15, 4, 20); }
-    text(sec.heading, PAD + 12, y, { size: 15, weight: 700, color: NAVY });
-    if (sec.note) text(sec.note, W - PAD, y, { size: 12, weight: 600, color: MUTED, align: "right" });
-    y += 12;
+    if (sec.heading) {
+      y += 22;
+      if (draw) { ctx.fillStyle = "#176FD1"; ctx.fillRect(PAD, y - 15, 4, 20); }
+      text(sec.heading, PAD + 12, y, { size: 15, weight: 700, color: NAVY });
+      if (sec.note) text(sec.note, W - PAD, y, { size: 12, weight: 600, color: MUTED, align: "right" });
+      y += 12;
+    } else y += 16;
     row(head, { header: true });
     sec.rows.forEach((r, i) => { row(r, { zebra: i % 2 === 1 }); breaks.push(y); });
     y += 6;
@@ -114,7 +116,7 @@ function paint(ctx, { title, subtitle, head, sections }, logoImg, draw) {
   return { height: y, breaks };
 }
 
-// list: { title, subtitle, head: [..], sections: [{ heading, note, rows: [[..]] }] } → PDF Blob
+// list: { title, subtitle, head: [..], cols?, sections: [{ heading?, note?, rows: [[..]] }] } → PDF Blob
 export async function buildExamListPdf(list) {
   const logoImg = await loadLogo();
   const measure = document.createElement("canvas").getContext("2d");

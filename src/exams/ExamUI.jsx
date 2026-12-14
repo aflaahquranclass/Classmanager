@@ -573,22 +573,34 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
   const reachable = (s) => s && (s.phone || s.email || s.userId);
   const waiting = byStudent.filter((x) => x.rows.some((c) => c.status === "scheduled"));
   const notSent = waiting.filter((x) => x.rows.some((c) => !c.notified_at));
-  const [savingList, setSavingList] = useState(false);
-  const downloadExamList = async () => {
-    setSavingList(true);
+  const [savingList, setSavingList] = useState(null); // which PDF is being made
+  // forStudents: one list in time order with no examiners or IDs, to send to the students.
+  const downloadExamList = async (forStudents) => {
+    setSavingList(forStudents ? "students" : "examiners");
     try {
-      const groups = examListGroups(sessionCandidates, students, (id) => teachers.find((t) => t.id === id)?.name || "");
       const count = (n) => `${n} student${n === 1 ? "" : "s"}`;
-      const blob = await buildExamListPdf({
-        title: session ? session.title : "Exam",
-        subtitle: `${session ? `${fmtDate(session.exam_date)} · ` : ""}${count(byStudent.length)} · ${groups.length} examiner${groups.length === 1 ? "" : "s"}`,
-        head: EXAM_LIST_HEAD,
-        sections: groups.map((g) => ({ heading: `Examiner: ${g.examiner}`, note: count(g.rows.length), rows: g.rows })),
-      });
+      const date = session ? `${fmtDate(session.exam_date)} · ` : "";
+      let list;
+      if (forStudents) {
+        const [all] = examListGroups(sessionCandidates, students, () => "");
+        list = {
+          subtitle: `${date}${count(byStudent.length)}`,
+          head: ["#", "Time", "Student", "Juz / pages"], cols: [0.07, 0.27, 0.33, 0.33],
+          sections: [{ rows: (all?.rows || []).map(([n, time, name, , part]) => [n, time, name, part]) }],
+        };
+      } else {
+        const groups = examListGroups(sessionCandidates, students, (id) => teachers.find((t) => t.id === id)?.name || "");
+        list = {
+          subtitle: `${date}${count(byStudent.length)} · ${groups.length} examiner${groups.length === 1 ? "" : "s"}`,
+          head: EXAM_LIST_HEAD,
+          sections: groups.map((g) => ({ heading: `Examiner: ${g.examiner}`, note: count(g.rows.length), rows: g.rows })),
+        };
+      }
+      const blob = await buildExamListPdf({ title: session ? session.title : "Exam", ...list });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `exam-list-${session?.title || "exam"}-${session?.exam_date || ""}`.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/-$/, "") + ".pdf";
+      a.download = `exam-${forStudents ? "times" : "list-examiners"}-${session?.title || "exam"}-${session?.exam_date || ""}`.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/-$/, "") + ".pdf";
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -596,7 +608,7 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
     } catch {
       showToast("Couldn't make the PDF. Please try again.");
     }
-    setSavingList(false);
+    setSavingList(null);
   };
 
   const sendMessages = async (group, again = false) => {
@@ -810,9 +822,14 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
                 <div style={{ fontSize: "15px", fontWeight: 700 }}>Students in this exam</div>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                 {sessionCandidates.length > 0 && (
-                  <button type="button" className="lc-btn" disabled={savingList} onClick={downloadExamList} aria-label="Download the student list as a PDF, under each examiner">
-                    <Download size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />{savingList ? "Making PDF…" : "Download PDF"}
-                  </button>
+                  <>
+                    <button type="button" className="lc-btn" disabled={!!savingList} onClick={() => downloadExamList(false)} title="Each examiner's students under their name">
+                      <Download size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />{savingList === "examiners" ? "Making PDF…" : "PDF for examiners"}
+                    </button>
+                    <button type="button" className="lc-btn" disabled={!!savingList} onClick={() => downloadExamList(true)} title="Every student's time and juz, without examiners — to send to students">
+                      <Download size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />{savingList === "students" ? "Making PDF…" : "PDF for students"}
+                    </button>
+                  </>
                 )}
                 {waiting.length > 0 && (
                   notSent.length > 0 ? (
