@@ -573,10 +573,20 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
   const waiting = byStudent.filter((x) => x.rows.some((c) => c.status === "scheduled"));
   const notSent = waiting.filter((x) => x.rows.some((c) => !c.notified_at));
   const downloadExamList = (how) => {
-    const rows = examListRows(sessionCandidates, students, (id) => teachers.find((t) => t.id === id)?.name || "");
-    const name = session ? `${session.title} — ${fmtDate(session.exam_date)}` : "Exam";
-    if (how === "csv") downloadCsv(EXAM_LIST_HEAD, rows, `exam-list-${session?.title || "exam"}-${session?.exam_date || ""}`);
-    else printTable({ title: name, subtitle: `Aflaah Quran Class · ${rows.length} student${rows.length === 1 ? "" : "s"}`, head: EXAM_LIST_HEAD, rows }, showToast);
+    const groups = examListGroups(sessionCandidates, students, (id) => teachers.find((t) => t.id === id)?.name || "");
+    const count = (n) => `${n} student${n === 1 ? "" : "s"}`;
+    const heading = (g) => `Examiner: ${g.examiner} (${count(g.rows.length)})`;
+    if (how === "csv") {
+      // Each examiner's name on its own line, their students under it, a blank line between examiners.
+      const rows = groups.flatMap((g, i) => [...(i ? [[]] : []), [heading(g)], EXAM_LIST_HEAD, ...g.rows]);
+      downloadCsv(rows[0], rows.slice(1), `exam-list-${session?.title || "exam"}-${session?.exam_date || ""}`);
+    } else {
+      printTable({
+        title: session ? `${session.title} — ${fmtDate(session.exam_date)}` : "Exam",
+        subtitle: `Aflaah Quran Class · ${count(byStudent.length)} · ${groups.length} examiner${groups.length === 1 ? "" : "s"}`,
+        head: EXAM_LIST_HEAD, sections: groups.map((g) => ({ heading: heading(g), rows: g.rows })),
+      }, showToast);
+    }
   };
 
   const sendMessages = async (group, again = false) => {
@@ -944,7 +954,8 @@ function downloadCsv(head, rows, name) {
 }
 
 // Opens a printable page of a table (Print, or Save as PDF).
-function printTable({ title, subtitle, head, rows }, showToast) {
+// sections: [{ heading, rows }] prints a heading and table for each, instead of one table of rows.
+function printTable({ title, subtitle, head, rows, sections }, showToast) {
   const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
   const w = window.open("", "_blank");
   if (!w) { showToast("Allow pop-ups to print the list."); return; }
@@ -953,33 +964,41 @@ function printTable({ title, subtitle, head, rows }, showToast) {
     h1 { font-size: 20px; margin: 0 0 4px; color: #123B67; } p { margin: 0 0 16px; color: #5B6B79; font-size: 13px; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; } th, td { border: 1px solid #C9D8E6; padding: 6px 8px; text-align: left; vertical-align: top; }
     th { background: #EAF4FB; } tr:nth-child(even) td { background: #F8FBFE; }
+    h2 { font-size: 15px; margin: 22px 0 8px; color: #123B67; } table { break-inside: auto; } tr { break-inside: avoid; }
   </style></head><body><h1>${esc(title)}</h1><p>${esc(subtitle)}</p>
-  <table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>
-  ${rows.map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}
-  </tbody></table><script>window.onload = () => { window.print(); };<\/script></body></html>`);
+  ${(sections || [{ rows }]).map((sec) => `${sec.heading ? `<h2>${esc(sec.heading)}</h2>` : ""}<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>
+  ${sec.rows.map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}
+  </tbody></table>`).join("")}<script>window.onload = () => { window.print(); };<\/script></body></html>`);
   w.document.close();
 }
 
-// One row per student of an exam, in time order: their parts together.
-// → [#, Time, Student, Student ID, Juz / pages, Examiner]
-export function examListRows(candidates, students, teacherName) {
-  const rows = [];
+// An exam's students under each examiner (by name, "No examiner" last), each
+// examiner's students in time order with a student's parts together.
+// → [{ examiner, rows: [[#, Time, Student, Student ID, Juz / pages]] }]
+export function examListGroups(candidates, students, teacherName) {
+  const groups = new Map();
   for (const c of candidates) {
-    let r = rows.find((x) => x.studentId === c.student_id);
-    if (!r) { r = { studentId: c.student_id, first: c, parts: [], teachers: [] }; rows.push(r); }
+    const examiner = teacherName(c.teacher_id) || "No examiner";
+    if (!groups.has(examiner)) groups.set(examiner, []);
+    const list = groups.get(examiner);
+    let r = list.find((x) => x.studentId === c.student_id);
+    if (!r) { r = { studentId: c.student_id, first: c, parts: [] }; list.push(r); }
     r.parts.push(c);
-    const t = teacherName(c.teacher_id);
-    if (t && !r.teachers.includes(t)) r.teachers.push(t);
   }
-  rows.sort((a, b) => a.first.start_time.localeCompare(b.first.start_time) || a.first.student_name.localeCompare(b.first.student_name));
-  return rows.map((r, i) => {
-    r.parts.sort((a, b) => PART_ORDER[a.exam_type] - PART_ORDER[b.exam_type]);
-    const part = r.parts.length === 1 && r.parts[0].exam_type === "thilawa" ? describePart(r.parts[0]) : partsText(r);
-    return [i + 1, fmtSlot(r.first.start_time, r.first.end_time), r.first.student_name,
-      students.find((s) => s.id === r.studentId)?.studentCode || "", part, r.teachers.join(", ") || "No examiner"];
-  });
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === "No examiner") - (b === "No examiner") || a.localeCompare(b))
+    .map(([examiner, list]) => ({
+      examiner,
+      rows: list
+        .sort((a, b) => a.first.start_time.localeCompare(b.first.start_time) || a.first.student_name.localeCompare(b.first.student_name))
+        .map((r, i) => {
+          r.parts.sort((a, b) => PART_ORDER[a.exam_type] - PART_ORDER[b.exam_type]);
+          const part = r.parts.length === 1 && r.parts[0].exam_type === "thilawa" ? describePart(r.parts[0]) : partsText(r);
+          return [i + 1, fmtSlot(r.first.start_time, r.first.end_time), r.first.student_name, students.find((s) => s.id === r.studentId)?.studentCode || "", part];
+        }),
+    }));
 }
-export const EXAM_LIST_HEAD = ["#", "Time", "Student", "Student ID", "Juz / pages", "Examiner"];
+export const EXAM_LIST_HEAD = ["#", "Time", "Student", "Student ID", "Juz / pages"];
 
 export function AdminPassedStudents({ students, teachers, showToast, tabs }) {
   const [data, setData] = useState(null);
