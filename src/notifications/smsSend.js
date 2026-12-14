@@ -45,7 +45,52 @@ export async function sendPendingSms(notificationId) {
   const bits = [`${data.sent} SMS sent`];
   if (data.failed) bits.push(`${data.failed} failed`);
   if (data.noPhone) bits.push(`${data.noPhone} without a number`);
+  if (data.left) bits.push(`${data.left} still to send — press again`);
   return bits.join(", ") + ".";
+}
+
+// Portal login SMS that didn't go out (failed, e.g. no SMS balance, or still
+// pending), for Students → "Resend login SMS". Only each student's newest
+// login message counts: an older one holds a password that a newer login
+// replaced, so it must never be sent. Returns
+// { notificationIds, studentIds: Set, stale: [recipient ids] }.
+export async function loadUnsentPortalLogins() {
+  const { data, error } = await supabase.from("notifications")
+    .select("id, created_at, notification_recipients(id, student_id, sms_status)")
+    .eq("audience", "portal_login").eq("send_sms", true)
+    .order("created_at", { ascending: false }).limit(100);
+  if (error) throw new Error(error.message);
+  const seen = new Set(), studentIds = new Set(), notificationIds = new Set(), stale = [];
+  for (const n of data || []) {
+    for (const r of n.notification_recipients || []) {
+      const unsent = r.sms_status === "failed" || r.sms_status === "pending";
+      if (!r.student_id) continue;
+      if (seen.has(r.student_id)) { if (unsent) stale.push(r.id); continue; }
+      seen.add(r.student_id);
+      if (unsent) { studentIds.add(r.student_id); notificationIds.add(n.id); }
+    }
+  }
+  return { notificationIds: [...notificationIds], studentIds, stale };
+}
+
+// Sends those login SMS again, with the password each was made with (it still
+// works: the login was made when the message was). Older messages whose
+// password was replaced are set aside first so they never go out.
+export async function resendUnsentPortalLogins(unsent) {
+  if (unsent.stale.length) {
+    await supabase.from("notification_recipients")
+      .update({ sms_status: "none", sms_error: "A newer login was sent" }).in("id", unsent.stale);
+  }
+  let sent = 0, failed = 0, left = 0;
+  for (const id of unsent.notificationIds) {
+    const { data, error } = await supabase.functions.invoke("send-sms", { body: { action: "send", notification_id: id } });
+    if (error || !data?.configured) return { ok: false, message: "SMS couldn't be sent. Please try again.", sent, failed };
+    sent += data.sent || 0; failed += data.failed || 0; left += data.left || 0;
+  }
+  const bits = [`${sent} login SMS sent`];
+  if (failed) bits.push(`${failed} failed (check the SMS balance)`);
+  if (left) bits.push(`${left} still to send — press again`);
+  return { ok: true, message: bits.join(", ") + ".", sent, failed, left };
 }
 
 async function callEmailWorker(payload) {

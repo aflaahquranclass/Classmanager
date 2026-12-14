@@ -14,7 +14,7 @@ import { useRemarkLanguage, RemarkLanguageSwitch, RemarkInput } from "./exams/Dh
 import { REPORT_LANGUAGES, loadReportOverrides, reportTranslator } from "./exams/reportStrings.js";
 import { NotificationBell } from "./notifications/NotificationBell.jsx";
 import { usePendingWorkshopCount, usePendingStoreOrderCount, usePendingHifzTestCount, usePendingSlipCount, usePendingReviewCount, usePendingRegistrationCount, usePendingInfoCount, useSalaryAdjustments, salaryExtrasTotal } from "./admin/adminData.js";
-import { sendWelcomeOnAdd, sendPortalLogin, issueAndSendPortalLogins, portalLoginText } from "./notifications/smsSend.js";
+import { sendWelcomeOnAdd, sendPortalLogin, issueAndSendPortalLogins, portalLoginText, loadUnsentPortalLogins, resendUnsentPortalLogins } from "./notifications/smsSend.js";
 import { ProgramPicker, inProgramSection, classProgram } from "./thilawa/programs.jsx";
 import { hideSplash, LogoLoader } from "./splash.jsx";
 import AuthShell from "./AuthShell.jsx";
@@ -1838,6 +1838,32 @@ export default function App() {
     }
     const failed = res.failed?.length ? ` Couldn't make a login for ${res.failed.join(", ")}.` : "";
     showToast(res.ok ? `Login details sent to ${res.sent.length}. ${res.message}${failed}` : `${res.message}${failed}`);
+    reloadUnsentLogins();
+  };
+
+  // Login SMS that were made but didn't reach the student (e.g. the SMS
+  // balance ran out): Students shows "Resend login SMS to N" for them, which
+  // sends the same password again rather than making a new one.
+  const [unsentLogins, setUnsentLogins] = useState(null); // loadUnsentPortalLogins()
+  const [resendingLogins, setResendingLogins] = useState(false);
+  const reloadUnsentLogins = () => loadUnsentPortalLogins().then(setUnsentLogins).catch(() => setUnsentLogins(null));
+  useEffect(() => {
+    // Admin → Classes & students → All students (section "students" is a teacher's own list).
+    if (authView === "app" && role === "admin" && section === "classes" && classesView === "students") reloadUnsentLogins();
+  }, [authView, role, section, classesView]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resendLogins = async () => {
+    const n = unsentLogins?.studentIds.size || 0;
+    if (!n || resendingLogins) return;
+    if (!(await confirmDialog({
+      title: `Resend login SMS to ${n} student${n === 1 ? "" : "s"}?`,
+      message: "Their login SMS didn't go out. Each gets the same Student ID and password that was made for them — nothing changes for students who already signed in. It can take a minute or two.",
+      confirmLabel: "Resend", danger: false,
+    }))) return;
+    setResendingLogins(true);
+    const res = await resendUnsentPortalLogins(unsentLogins);
+    setResendingLogins(false);
+    showToast(res.message);
+    reloadUnsentLogins();
   };
 
   const copyStudentPortalLink = async () => {
@@ -5041,6 +5067,13 @@ export default function App() {
                                 <button type="button" className="tp-btn-gradient" style={{ height: "38px", minHeight: "38px", fontSize: "13px" }} disabled={!!loginSend} onClick={() => sendPortalLogins(needLogin)}>
                                   <KeyRound size={15} aria-hidden="true" />
                                   {loginSend && loginSend.total > 1 ? `Sending ${loginSend.done} / ${loginSend.total}…` : `Send portal login to ${needLogin.length} without one`}
+                                </button>
+                              )}
+                              {unsentLogins?.studentIds.size > 0 && (
+                                <button type="button" className="tp-btn-gradient" style={{ height: "38px", minHeight: "38px", fontSize: "13px" }} disabled={resendingLogins || !!loginSend} onClick={resendLogins}
+                                  title="Their login SMS didn't go out. Sends the same Student ID and password again.">
+                                  <RotateCw size={15} aria-hidden="true" />
+                                  {resendingLogins ? "Resending… (about a minute)" : `Resend login SMS to ${unsentLogins.studentIds.size} who didn't get it`}
                                 </button>
                               )}
                               {noPhoneCount > 0 && (

@@ -35,15 +35,43 @@ function normalizePhone(raw: string | null): string | null {
   return null;
 }
 
-async function sendBatch(numbers: string[], body: string): Promise<string | null> {
+// MessageOwl answers 429 "Too many requests" (with retry_after, in seconds)
+// when messages come too fast, which happens when every recipient has their
+// own text (portal logins, reminders) and is sent on their own. So sends are
+// spaced out, a 429 is waited out and tried again, and an empty balance (402)
+// stops the run. A run stops after RUN_BUDGET_MS so the function isn't cut
+// off; whatever is left goes back to "pending" for the next Send.
+const GAP_MS = 700;
+const MAX_TRIES = 6;
+const MAX_WAIT_MS = 15_000;
+const RUN_BUDGET_MS = 110_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+type SendResult = { error: string | null; status: number; retryAfterMs: number };
+
+async function sendBatch(numbers: string[], body: string): Promise<SendResult> {
   const res = await fetch(MESSAGEOWL_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `AccessKey ${API_KEY}` },
     body: JSON.stringify({ recipients: numbers.join(","), sender_id: SENDER_ID, body }),
   });
-  if (res.ok) return null;
+  if (res.ok) return { error: null, status: res.status, retryAfterMs: 0 };
   const text = await res.text().catch(() => "");
-  return `MessageOwl ${res.status}: ${text.slice(0, 300)}`;
+  let retryAfter = Number(res.headers.get("Retry-After"));
+  if (!retryAfter) { try { retryAfter = Number(JSON.parse(text).retry_after); } catch { /* not JSON */ } }
+  return { error: `MessageOwl ${res.status}: ${text.slice(0, 300)}`, status: res.status, retryAfterMs: (retryAfter || 2) * 1000 };
+}
+
+// One batch, waiting out "Too many requests" between tries.
+async function sendWithRetry(numbers: string[], body: string): Promise<SendResult> {
+  let last: SendResult = { error: "Not sent", status: 0, retryAfterMs: 0 };
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+    // Only a 429 is tried again: after a network error the SMS may have gone.
+    last = await sendBatch(numbers, body).catch((e) => ({ error: String(e), status: 0, retryAfterMs: 0 }));
+    if (last.status !== 429) return last;
+    if (attempt < MAX_TRIES) await sleep(Math.min(last.retryAfterMs + 500, MAX_WAIT_MS));
+  }
+  return last;
 }
 
 Deno.serve(async (req) => {
@@ -96,18 +124,37 @@ Deno.serve(async (req) => {
     await admin.from("notification_recipients").update({ sms_status: "no_phone", sms_error: "No valid phone number" }).in("id", noPhone);
   }
 
-  let sent = 0, failed = 0;
+  const batches: { msg: string; ids: string[]; phones: string[] }[] = [];
   for (const [msg, valid] of groups) for (let i = 0; i < valid.length; i += BATCH_SIZE) {
     const batch = valid.slice(i, i + BATCH_SIZE);
-    const error = await sendBatch([...new Set(batch.map((b) => b.phone))], msg).catch((e) => String(e));
-    const ids = batch.map((b) => b.id);
-    if (error) {
-      failed += ids.length;
-      await admin.from("notification_recipients").update({ sms_status: "failed", sms_error: error }).in("id", ids);
-    } else {
+    batches.push({ msg, ids: batch.map((b) => b.id), phones: [...new Set(batch.map((b) => b.phone))] });
+  }
+
+  const started = Date.now();
+  let sent = 0, failed = 0, left = 0;
+  for (let i = 0; i < batches.length; i++) {
+    const rest = batches.slice(i).flatMap((b) => b.ids);
+    // Out of time: hand the rest back as pending for the next Send.
+    if (Date.now() - started > RUN_BUDGET_MS) {
+      left = rest.length;
+      await admin.from("notification_recipients").update({ sms_status: "pending", sms_claimed_at: null }).in("id", rest);
+      break;
+    }
+    const { msg, ids, phones } = batches[i];
+    if (i > 0) await sleep(GAP_MS);
+    const { error, status } = await sendWithRetry(phones, msg);
+    if (!error) {
       sent += ids.length;
       await admin.from("notification_recipients").update({ sms_status: "sent", sms_error: null, sms_sent_at: new Date().toISOString() }).in("id", ids);
+    } else if (status === 402) {
+      // No balance: nothing else will go through either.
+      failed += rest.length;
+      await admin.from("notification_recipients").update({ sms_status: "failed", sms_error: error }).in("id", rest);
+      break;
+    } else {
+      failed += ids.length;
+      await admin.from("notification_recipients").update({ sms_status: "failed", sms_error: error }).in("id", ids);
     }
   }
-  return json({ configured: true, sent, failed, noPhone: noPhone.length });
+  return json({ configured: true, sent, failed, left, noPhone: noPhone.length });
 });
