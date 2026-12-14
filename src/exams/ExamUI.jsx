@@ -572,6 +572,12 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
   const reachable = (s) => s && (s.phone || s.email || s.userId);
   const waiting = byStudent.filter((x) => x.rows.some((c) => c.status === "scheduled"));
   const notSent = waiting.filter((x) => x.rows.some((c) => !c.notified_at));
+  const downloadExamList = (how) => {
+    const rows = examListRows(sessionCandidates, students, (id) => teachers.find((t) => t.id === id)?.name || "");
+    const name = session ? `${session.title} — ${fmtDate(session.exam_date)}` : "Exam";
+    if (how === "csv") downloadCsv(EXAM_LIST_HEAD, rows, `exam-list-${session?.title || "exam"}-${session?.exam_date || ""}`);
+    else printTable({ title: name, subtitle: `Aflaah Quran Class · ${rows.length} student${rows.length === 1 ? "" : "s"}`, head: EXAM_LIST_HEAD, rows }, showToast);
+  };
 
   const sendMessages = async (group, again = false) => {
     const items = group.map(messageFor).filter((x) => reachable(x?.student));
@@ -782,6 +788,17 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
             <div className="tp-card">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap", marginBottom: "12px" }}>
                 <div style={{ fontSize: "15px", fontWeight: 700 }}>Students in this exam</div>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                {sessionCandidates.length > 0 && (
+                  <>
+                    <button type="button" className="lc-btn" onClick={() => downloadExamList("csv")}>
+                      <Download size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />Download list
+                    </button>
+                    <button type="button" className="lc-btn" onClick={() => downloadExamList("print")} aria-label="Print the student list or save it as PDF">
+                      <Printer size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />Print / PDF
+                    </button>
+                  </>
+                )}
                 {waiting.length > 0 && (
                   notSent.length > 0 ? (
                     <button type="button" className="tp-btn-gradient" style={{ height: "38px", minHeight: "38px", fontSize: "13px" }} disabled={!!sending} onClick={() => sendMessages(notSent)}>
@@ -793,6 +810,7 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
                     </button>
                   )
                 )}
+                </div>
               </div>
               {sessionCandidates.length === 0 ? (
                 <div className="ex-empty">No students added yet.</div>
@@ -911,6 +929,58 @@ export function passedList(candidates, sessions, students) {
 }
 const partsText = (r) => r.parts.map((c) => `${examTypeLabel(c.exam_type).replace(/ exam$/, "")} (${describePart(c)})`).join(", ");
 
+// Saves a table as a CSV file that Excel opens with Dhivehi / Arabic intact.
+function downloadCsv(head, rows, name) {
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [head, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "list"}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// Opens a printable page of a table (Print, or Save as PDF).
+function printTable({ title, subtitle, head, rows }, showToast) {
+  const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+  const w = window.open("", "_blank");
+  if (!w) { showToast("Allow pop-ups to print the list."); return; }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #1B2733; margin: 28px; }
+    h1 { font-size: 20px; margin: 0 0 4px; color: #123B67; } p { margin: 0 0 16px; color: #5B6B79; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; } th, td { border: 1px solid #C9D8E6; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #EAF4FB; } tr:nth-child(even) td { background: #F8FBFE; }
+  </style></head><body><h1>${esc(title)}</h1><p>${esc(subtitle)}</p>
+  <table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>
+  ${rows.map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}
+  </tbody></table><script>window.onload = () => { window.print(); };<\/script></body></html>`);
+  w.document.close();
+}
+
+// One row per student of an exam, in time order: their parts together.
+// → [#, Time, Student, Student ID, Juz / pages, Examiner]
+export function examListRows(candidates, students, teacherName) {
+  const rows = [];
+  for (const c of candidates) {
+    let r = rows.find((x) => x.studentId === c.student_id);
+    if (!r) { r = { studentId: c.student_id, first: c, parts: [], teachers: [] }; rows.push(r); }
+    r.parts.push(c);
+    const t = teacherName(c.teacher_id);
+    if (t && !r.teachers.includes(t)) r.teachers.push(t);
+  }
+  rows.sort((a, b) => a.first.start_time.localeCompare(b.first.start_time) || a.first.student_name.localeCompare(b.first.student_name));
+  return rows.map((r, i) => {
+    r.parts.sort((a, b) => PART_ORDER[a.exam_type] - PART_ORDER[b.exam_type]);
+    const part = r.parts.length === 1 && r.parts[0].exam_type === "thilawa" ? describePart(r.parts[0]) : partsText(r);
+    return [i + 1, fmtSlot(r.first.start_time, r.first.end_time), r.first.student_name,
+      students.find((s) => s.id === r.studentId)?.studentCode || "", part, r.teachers.join(", ") || "No examiner"];
+  });
+}
+export const EXAM_LIST_HEAD = ["#", "Time", "Student", "Student ID", "Juz / pages", "Examiner"];
+
 export function AdminPassedStudents({ students, teachers, showToast, tabs }) {
   const [data, setData] = useState(null);
   const [examId, setExamId] = useState("");
@@ -946,35 +1016,13 @@ export function AdminPassedStudents({ students, teachers, showToast, tabs }) {
   const table = (rows) => rows.map((r, i) => [i + 1, r.name, r.studentCode, r.className, r.exam, r.date, partsText(r), r.teacherIds.map(teacherName).filter(Boolean).join(", ")]);
   const HEAD = ["#", "Student", "Student ID", "Class", "Exam", "Date", "Passed", "Examiner"];
 
-  const downloadCsv = () => {
-    const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const csv = [HEAD, ...table(list)].map((row) => row.map(cell).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `passed-students${examId ? `-${(examsWithPasses.find((s) => s.id === examId)?.title || "exam").replace(/\W+/g, "-")}` : ""}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  };
-
-  const print = () => {
-    const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
-    const title = examId ? `Passed students — ${examsWithPasses.find((s) => s.id === examId)?.title || ""}` : "Passed students";
-    const w = window.open("", "_blank");
-    if (!w) { showToast("Allow pop-ups to print the list."); return; }
-    w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
-      body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #1B2733; margin: 28px; }
-      h1 { font-size: 20px; margin: 0 0 4px; color: #123B67; } p { margin: 0 0 16px; color: #5B6B79; font-size: 13px; }
-      table { width: 100%; border-collapse: collapse; font-size: 12px; } th, td { border: 1px solid #C9D8E6; padding: 6px 8px; text-align: left; vertical-align: top; }
-      th { background: #EAF4FB; } tr:nth-child(even) td { background: #F8FBFE; }
-    </style></head><body><h1>${esc(title)}</h1><p>Aflaah Quran Class · ${list.length} pass${list.length === 1 ? "" : "es"}, ${uniqueStudents} student${uniqueStudents === 1 ? "" : "s"}</p>
-    <table><thead><tr>${HEAD.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>
-    ${table(list).map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}
-    </tbody></table><script>window.onload = () => { window.print(); };<\/script></body></html>`);
-    w.document.close();
-  };
+  const examTitle = examId ? examsWithPasses.find((s) => s.id === examId)?.title || "" : "";
+  const saveCsv = () => downloadCsv(HEAD, table(list), `passed-students${examTitle ? `-${examTitle}` : ""}`);
+  const print = () => printTable({
+    title: examTitle ? `Passed students — ${examTitle}` : "Passed students",
+    subtitle: `Aflaah Quran Class · ${list.length} pass${list.length === 1 ? "" : "es"}, ${uniqueStudents} student${uniqueStudents === 1 ? "" : "s"}`,
+    head: HEAD, rows: table(list),
+  }, showToast);
 
   return (
     <div className="tp-adminexams-page">
@@ -1033,7 +1081,7 @@ export function AdminPassedStudents({ students, teachers, showToast, tabs }) {
           </div>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
             <button type="button" className="lc-btn" disabled={!list.length} onClick={print}><Printer size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />Print list</button>
-            <button type="button" className="lc-btn lc-btn-primary" disabled={!list.length} onClick={downloadCsv}><Download size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />Download (Excel / CSV)</button>
+            <button type="button" className="lc-btn lc-btn-primary" disabled={!list.length} onClick={saveCsv}><Download size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />Download (Excel / CSV)</button>
           </div>
         </div>
 
