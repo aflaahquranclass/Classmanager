@@ -14,6 +14,7 @@ import { generateExamQuestions, describeJuzList, describeAyah, questionRange, pa
 import SurahAyahPicker from "../thilawa/SurahAyahPicker.jsx";
 import { sendExamMessages } from "../notifications/smsSend.js";
 import { ThilawaExamResult } from "./ThilawaExam.jsx";
+import { buildExamListPdf } from "./examListPdf.js";
 
 const DEFAULT_QUESTIONS = 5;
 
@@ -572,21 +573,30 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
   const reachable = (s) => s && (s.phone || s.email || s.userId);
   const waiting = byStudent.filter((x) => x.rows.some((c) => c.status === "scheduled"));
   const notSent = waiting.filter((x) => x.rows.some((c) => !c.notified_at));
-  const downloadExamList = (how) => {
-    const groups = examListGroups(sessionCandidates, students, (id) => teachers.find((t) => t.id === id)?.name || "");
-    const count = (n) => `${n} student${n === 1 ? "" : "s"}`;
-    const heading = (g) => `Examiner: ${g.examiner} (${count(g.rows.length)})`;
-    if (how === "csv") {
-      // Each examiner's name on its own line, their students under it, a blank line between examiners.
-      const rows = groups.flatMap((g, i) => [...(i ? [[]] : []), [heading(g)], EXAM_LIST_HEAD, ...g.rows]);
-      downloadCsv(rows[0], rows.slice(1), `exam-list-${session?.title || "exam"}-${session?.exam_date || ""}`);
-    } else {
-      printTable({
-        title: session ? `${session.title} — ${fmtDate(session.exam_date)}` : "Exam",
-        subtitle: `Aflaah Quran Class · ${count(byStudent.length)} · ${groups.length} examiner${groups.length === 1 ? "" : "s"}`,
-        head: EXAM_LIST_HEAD, sections: groups.map((g) => ({ heading: heading(g), rows: g.rows })),
-      }, showToast);
+  const [savingList, setSavingList] = useState(false);
+  const downloadExamList = async () => {
+    setSavingList(true);
+    try {
+      const groups = examListGroups(sessionCandidates, students, (id) => teachers.find((t) => t.id === id)?.name || "");
+      const count = (n) => `${n} student${n === 1 ? "" : "s"}`;
+      const blob = await buildExamListPdf({
+        title: session ? session.title : "Exam",
+        subtitle: `${session ? `${fmtDate(session.exam_date)} · ` : ""}${count(byStudent.length)} · ${groups.length} examiner${groups.length === 1 ? "" : "s"}`,
+        head: EXAM_LIST_HEAD,
+        sections: groups.map((g) => ({ heading: `Examiner: ${g.examiner}`, note: count(g.rows.length), rows: g.rows })),
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `exam-list-${session?.title || "exam"}-${session?.exam_date || ""}`.replace(/[^\w-]+/g, "-").replace(/-+/g, "-").replace(/-$/, "") + ".pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch {
+      showToast("Couldn't make the PDF. Please try again.");
     }
+    setSavingList(false);
   };
 
   const sendMessages = async (group, again = false) => {
@@ -800,14 +810,9 @@ export function AdminExamScheduler({ students, teachers, showToast, tabs }) {
                 <div style={{ fontSize: "15px", fontWeight: 700 }}>Students in this exam</div>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                 {sessionCandidates.length > 0 && (
-                  <>
-                    <button type="button" className="lc-btn" onClick={() => downloadExamList("csv")}>
-                      <Download size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />Download list
-                    </button>
-                    <button type="button" className="lc-btn" onClick={() => downloadExamList("print")} aria-label="Print the student list or save it as PDF">
-                      <Printer size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />Print / PDF
-                    </button>
-                  </>
+                  <button type="button" className="lc-btn" disabled={savingList} onClick={downloadExamList} aria-label="Download the student list as a PDF, under each examiner">
+                    <Download size={14} aria-hidden="true" style={{ marginRight: "6px", verticalAlign: "-2px" }} />{savingList ? "Making PDF…" : "Download PDF"}
+                  </button>
                 )}
                 {waiting.length > 0 && (
                   notSent.length > 0 ? (
@@ -954,8 +959,7 @@ function downloadCsv(head, rows, name) {
 }
 
 // Opens a printable page of a table (Print, or Save as PDF).
-// sections: [{ heading, rows }] prints a heading and table for each, instead of one table of rows.
-function printTable({ title, subtitle, head, rows, sections }, showToast) {
+function printTable({ title, subtitle, head, rows }, showToast) {
   const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
   const w = window.open("", "_blank");
   if (!w) { showToast("Allow pop-ups to print the list."); return; }
@@ -964,11 +968,10 @@ function printTable({ title, subtitle, head, rows, sections }, showToast) {
     h1 { font-size: 20px; margin: 0 0 4px; color: #123B67; } p { margin: 0 0 16px; color: #5B6B79; font-size: 13px; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; } th, td { border: 1px solid #C9D8E6; padding: 6px 8px; text-align: left; vertical-align: top; }
     th { background: #EAF4FB; } tr:nth-child(even) td { background: #F8FBFE; }
-    h2 { font-size: 15px; margin: 22px 0 8px; color: #123B67; } table { break-inside: auto; } tr { break-inside: avoid; }
   </style></head><body><h1>${esc(title)}</h1><p>${esc(subtitle)}</p>
-  ${(sections || [{ rows }]).map((sec) => `${sec.heading ? `<h2>${esc(sec.heading)}</h2>` : ""}<table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>
-  ${sec.rows.map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}
-  </tbody></table>`).join("")}<script>window.onload = () => { window.print(); };<\/script></body></html>`);
+  <table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>
+  ${rows.map((row) => `<tr>${row.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}
+  </tbody></table><script>window.onload = () => { window.print(); };<\/script></body></html>`);
   w.document.close();
 }
 
