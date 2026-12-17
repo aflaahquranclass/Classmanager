@@ -26,10 +26,17 @@ export const ATT_STATUS = {
   cancelled: { label: "Cancelled", Icon: Ban, color: "#5B6B79", bg: "#EEF1F4" },
 };
 
-// Months the fee is due: from the joining month up to this month.
+// Fees are tracked in the portal from this month on. Months before it were
+// settled outside the portal, so they are never shown as unpaid; a paid
+// record from before it still shows in the history.
+export const FEES_FROM = "2026-12";
+
+// Months the fee is due: from the joining month (or FEES_FROM, if later)
+// up to this month.
 function dueMonths(joinedMonth) {
   const end = currentMonthKey();
-  let m = joinedMonth && joinedMonth <= end ? joinedMonth : end;
+  const start = joinedMonth && joinedMonth > FEES_FROM ? joinedMonth : FEES_FROM;
+  let m = start <= end ? start : end;
   const out = [];
   while (m <= end && out.length < 240) { out.push(m); m = shiftMonth(m, 1); }
   return out;
@@ -45,7 +52,10 @@ export function attendanceStats(rows) {
 export function financeStats(student, payments) {
   const fee = Number(student.fee) || 0;
   const byMonth = Object.fromEntries(payments.map((p) => [p.month, p]));
-  const months = dueMonths(student.joined_month).reverse().map((month) => {
+  const due = dueMonths(student.joined_month);
+  // Paid months from before FEES_FROM: history only, never owed.
+  const earlierPaid = payments.filter((p) => p.paid && p.month < due[0]).map((p) => p.month).sort();
+  const months = [...earlierPaid, ...due].reverse().map((month) => {
     const p = byMonth[month];
     const paid = !!p?.paid;
     const amount = Number(p?.amount_paid) || 0;
