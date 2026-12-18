@@ -83,12 +83,21 @@ export const reminderSubject = (body, month) => (hasThaana(body) ? `ފީ ދެއ�
 
 // An SMS segment is 160 GSM characters, or 70 when the text has anything
 // outside GSM (e.g. Thaana); long messages are split into 153 / 67 per part.
+// MessageOwl refuses a message longer than this many parts (10 parts is 670
+// characters of Dhivehi, 1530 of English), so every recipient fails.
+export const SMS_MAX_PARTS = 10;
+
+const isUnicodeSms = (text) => /[^\x0A\x0D\x20-\x7E£¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ¡ÄÖÑÜ§¿äöñüà€]/.test(text);
+
 export function smsParts(text) {
   if (!text) return 0;
-  const unicode = /[^\x0A\x0D\x20-\x7E£¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ¡ÄÖÑÜ§¿äöñüà€]/.test(text);
+  const unicode = isUnicodeSms(text);
   const single = unicode ? 70 : 160, multi = unicode ? 67 : 153;
   return text.length <= single ? 1 : Math.ceil(text.length / multi);
 }
+
+// The most characters one SMS message can have (SMS_MAX_PARTS parts).
+export const smsMaxChars = (text) => SMS_MAX_PARTS * (isUnicodeSms(text || "") ? 67 : 153);
 
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTHS_DV = ["ޖަނަވަރީ", "ފެބުރުވަރީ", "މާރިޗު", "އޭޕްރީލް", "މެއި", "ޖޫން", "ޖުލައި", "އޮގަސްޓު", "ސެޕްޓެމްބަރު", "އޮކްޓޫބަރު", "ނޮވެމްބަރު", "ޑިސެމްބަރު"];

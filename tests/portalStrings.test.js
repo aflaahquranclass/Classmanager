@@ -10,7 +10,7 @@ import { EXAM_TYPES } from "../src/exams/questions.js";
 const FILES = [
   "src/StudentPortal.jsx", "src/StudentHome.jsx", "src/MobileTabBar.jsx", "src/StudentRecords.jsx", "src/HifzTracker.jsx",
   "src/thilawa/ThilawaHome.jsx", "src/thilawa/ThilawaStudent.jsx", "src/thilawa/ClassThilawa.jsx", "src/thilawa/MushafPage.jsx",
-  "src/thilawa/LettersPanel.jsx", "src/exams/ExamUI.jsx", "src/exams/ThilawaExam.jsx", "src/notifications/NotificationBell.jsx", "src/MyHifzPlan.jsx",
+  "src/thilawa/LettersPanel.jsx", "src/exams/ExamUI.jsx", "src/exams/ThilawaExam.jsx", "src/notifications/NotificationBell.jsx", "src/MyHifzPlan.jsx", "src/hifz/HolidayPlanStudent.jsx",
 ];
 
 // The string literals in the first argument of each t( / tr( call.
@@ -48,6 +48,8 @@ const FROM_DATA = [
   "page", "pages", "line", "lines", "Juz", "Ayah",
   // My Hifz Plan: the menu entry, its units and its checks (src/hifz/myPlan.js).
   "My Hifz Plan", "ayah", "ayahs", "Line",
+  // Holiday Plan: the menu entry.
+  "Holiday Plan",
   "Choose ayah, line or page.", "Choose where to start and your target.",
   "The target must come after the start.", "Choose a finish day after the start day.", "Choose the pages to revise.", "Choose how many pages to revise each day.",
   "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",

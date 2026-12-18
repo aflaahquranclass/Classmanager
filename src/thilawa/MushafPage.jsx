@@ -39,6 +39,20 @@ export { buildLines };
 // children(page, current): draws one page; `current` is false for the pages
 // on either side (draw them without tap handlers).
 const PAGER_GAP = 16; // px between two pages while turning
+
+// The pager's own layout, so it works without MushafPresent around it (the
+// Thilawa exam report): without it the three pages stacked one under another.
+// clip, not just hidden: a hidden box can still be scrolled sideways (the
+// browser does it to show something given focus), which left the page stuck
+// half off the screen with swiping unable to bring it back.
+const pagerCss = `
+  .mpg { position: relative; overflow: hidden; overflow: clip; touch-action: pan-y pinch-zoom; }
+  .mpg-strip { position: relative; will-change: transform; }
+  .mpg-slot { position: relative; }
+  .mpg-side { position: absolute; top: 0; left: 0; width: 100%; }
+  /* The pages are clipped at their edges as they turn, so no shadow to cut off. */
+  .mpg .mp-page { box-shadow: none; }
+`;
 const EASE = "cubic-bezier(0.22, 0.61, 0.36, 1)";
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -156,6 +170,7 @@ export function MushafPager({ page, onNext = null, onPrev = null, children }) {
   const pages = [page - 1, page, page + 1].filter((p) => p >= 1 && p <= TOTAL_PAGES);
   return (
     <div className="mpg" ref={wrapRef} onScroll={onScroll} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd} onClickCapture={onClickCapture}>
+      <style>{pagerCss}</style>
       <div className="mpg-strip" ref={stripRef}>
         {pages.map((p) => {
           const d = p - page; // the next page (+1) is to the left
@@ -351,15 +366,6 @@ const presentCss = `
   .mf-open { min-height: 38px; padding: 0 12px; font-size: 13px; }
   /* Next to a page picker on a phone: just the icon. */
   @media (max-width: 520px) { .mf-bar:has(.hz-go) .mf-open-text { display: none; } .mf-bar:has(.hz-go) .mf-open { width: 38px; padding: 0; justify-content: center; } }
-  /* clip, not just hidden: a hidden box can still be scrolled sideways (the
-     browser does it to show something given focus), which left the page
-     stuck half off the screen with swiping unable to bring it back. */
-  .mpg { position: relative; overflow: hidden; overflow: clip; touch-action: pan-y pinch-zoom; }
-  .mpg-strip { position: relative; will-change: transform; }
-  .mpg-slot { position: relative; }
-  .mpg-side { position: absolute; top: 0; left: 0; width: 100%; }
-  /* The pages are clipped at their edges as they turn, so no shadow to cut off. */
-  .mpg .mp-page { box-shadow: none; }
   .mf-full { position: fixed; inset: 0; z-index: 3000; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: #FFFFFF; box-sizing: border-box;
     padding: 0 16px max(16px, env(safe-area-inset-bottom));
     color: #123B67; font-family: Inter, ui-sans-serif, system-ui, sans-serif; animation: mf-in 220ms ease-out; }

@@ -16,6 +16,7 @@ const MENU = "Menu and header";
 const HOME = "Dashboard";
 const HIFZ = "Hifz";
 const PLAN = "My Hifz Plan";
+const HOLIDAY = "Holiday Plan";
 const THILAWA = "Thilawa";
 const MUSHAF = "Mushaf";
 const FEES = "Attendance and fees";
@@ -23,7 +24,7 @@ const EXAMS = "Exams and notifications";
 const HADITH = "Hadith";
 const WORDS = "Quran words and dates";
 
-export const PORTAL_GROUPS = [SIGN_IN, MENU, HOME, HIFZ, PLAN, THILAWA, MUSHAF, FEES, EXAMS, HADITH, WORDS];
+export const PORTAL_GROUPS = [SIGN_IN, MENU, HOME, HIFZ, PLAN, HOLIDAY, THILAWA, MUSHAF, FEES, EXAMS, HADITH, WORDS];
 
 const HADITH_HINT = "Hadith translation: please check it carefully against an approved Dhivehi translation.";
 
@@ -433,6 +434,23 @@ export const PORTAL_STRINGS = [
     "ﷲ ގެ ފޮތުން އަކުރެއް ކިޔާ މީހަކަށް، އެއަށް ހެޔޮ ޢަމަލެއް ލިބޭނެއެވެ. އަދި ހެޔޮ ޢަމަލަކީ އެފަދަ ދިހަ ހެޔޮ ޢަމަލެވެ. އަލިފް ލާމް މީމް އަކީ އެއް އަކުރެއް ކަމަށް އަހުރެން ނުބުނަމެވެ. އަލިފަކީ އަކުރެކެވެ. ލާމަކީ އަކުރެކެވެ. މީމަކީ އަކުރެކެވެ.", HADITH_HINT),
   s(HADITH, "( Sunan at-Tirmidhi 2910 )", "( ސުނަން އައްތިރްމިޛީ 2910 )"),
 
+  // ---------- Holiday Plan (the teacher's plan for a school holiday) ----------
+  s(HOLIDAY, "Holiday Plan", "ޗުއްޓީގެ ޕްލޭން", "Menu entry: the Hifz and Muraja'ah plan the teacher set for a school holiday."),
+  s(HOLIDAY, "Holiday plans", "ޗުއްޓީގެ ޕްލޭންތައް"),
+  s(HOLIDAY, "Your teacher hasn't set a holiday plan for you yet.", "މުދައްރިސް އަދި ތިބާއަށް ޗުއްޓީގެ ޕްލޭނެއް ހަދާފައެއް ނުވޭ."),
+  s(HOLIDAY, "{n} holiday lesson for today", "މިއަދަށް ޗުއްޓީގެ {n} ދަރުސް"),
+  s(HOLIDAY, "{n} holiday lessons for today", "މިއަދަށް ޗުއްޓީގެ {n} ދަރުސް"),
+  s(HOLIDAY, "Today's holiday lessons are done. MashaAllah!", "މިއަދުގެ ޗުއްޓީގެ ދަރުސްތައް ނިމިއްޖެ. މާޝާﷲ!"),
+  s(HOLIDAY, "From {date}", "{date} ން", "A lesson that was missed on that day and moved to today."),
+  s(HOLIDAY, "Planned for {date}", "{date} އަށް ރާވާފައި"),
+  s(HOLIDAY, "Done. Tap to undo", "ނިމިއްޖެ. ބާތިލުކުރަން ފިއްތަވާ"),
+  s(HOLIDAY, "Mark as done", "ނިމިއްޖެކަމަށް ފާހަގަކުރޭ"),
+  s(HOLIDAY, "Print", "ޕްރިންޓް"),
+  s(HOLIDAY, "{done} of {total} lessons done", "{total} ދަރުސުން {done} ނިމިއްޖެ"),
+  s(HOLIDAY, "{n} missed lesson moved to today.", "ނުކުރެވުނު {n} ދަރުސް މިއަދަށް ބަދަލުކުރެވިއްޖެ."),
+  s(HOLIDAY, "{n} missed lessons moved to today.", "ނުކުރެވުނު {n} ދަރުސް މިއަދަށް ބަދަލުކުރެވިއްޖެ."),
+  s(HOLIDAY, "Your holiday plan starts on {date}.", "ޗުއްޓީގެ ޕްލޭން ފެށޭނީ {date} ގައެވެ."),
+  s(HOLIDAY, "Every lesson is done. MashaAllah!", "ހުރިހާ ދަރުހެއް ނިމިއްޖެ. މާޝާﷲ!"),
   // ---------- My Hifz Plan (the student's own plan) ----------
   s(PLAN, "My Hifz Plan", "އަމިއްލަ ހިފްޒު ޕްލޭން", "Menu entry and page title: the student's own monthly plan."),
   s(PLAN, "Your own plan. Only you can see it.", "ތިބާގެ އަމިއްލަ ޕްލޭން. މިއީ ހަމައެކަނި ތިބާއަށް ފެންނަ ޕްލޭނެކެވެ."),

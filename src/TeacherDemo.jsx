@@ -3,7 +3,7 @@
 // memory. No sign-in, nothing is saved to the database, a reload starts over.
 
 import { useState, useCallback } from "react";
-import { BookOpenCheck, BookOpenText, FlaskConical } from "lucide-react";
+import { BookOpenCheck, BookOpenText, CalendarRange, FlaskConical } from "lucide-react";
 import { TeacherThilawa } from "./thilawa/ThilawaTeacher.jsx";
 import { TeacherHifz } from "./hifz/HifzTeacher.jsx";
 import { createThilawaMemoryStore, createMemoryThilawaRepo, createClassMemoryStore, createMemoryClassRepo } from "./thilawa/repos.js";
@@ -12,6 +12,9 @@ import { ayahPages, ayahSpan } from "./thilawa/engine.js";
 import { pageToUnit } from "./hifz/quran.js";
 import { maldivesToday } from "./dates.js";
 import { SplashDone } from "./splash.jsx";
+import HolidayPlanTeacher from "./hifz/HolidayPlanTeacher.jsx";
+import { createMemoryHolidayRepo } from "./hifz/holidayRepo.js";
+import { sampleHolidayPlan } from "./hifz/holidayDemo.js";
 
 const TEACHER = "demo-teacher";
 // ?slow=1: every save and load waits 1.5 s, like a slow phone connection.
@@ -99,6 +102,18 @@ const CSS = `
   @media (max-width: 560px) { .td-tabs { margin-left: 0; width: 100%; } .td-tabs button { flex: 1; justify-content: center; } }
 `;
 
+// Holiday plan: Hifz Class B and a second class; Ahmed has a plan for the
+// December holiday, the others don't yet.
+const HOLIDAY_STUDENTS = [
+  ...HIFZ_STUDENTS,
+  student("hz-4", "Aminath Lamha", "AQC-204", "demo-hz-c", "Hifz Class C", "hifz"),
+  student("hz-5", "Mohamed Rayyan", "AQC-205", "demo-hz-c", "Hifz Class C", "hifz"),
+];
+const holidayRepo = createMemoryHolidayRepo(
+  new Map([["demo-holiday-hz-1", sampleHolidayPlan("hz-1")]]),
+  { "hz-1": pageToUnit(570), "hz-2": pageToUnit(590), "hz-3": pageToUnit(25) },
+);
+
 export default function TeacherDemo() {
   const [tab, setTab] = useState("thilawa");
   const thilawaRepo = useCallback((id) => slowly(createMemoryThilawaRepo(thilawaStore, id, { teacherId: TEACHER })), []);
@@ -114,10 +129,12 @@ export default function TeacherDemo() {
         <nav className="td-tabs" aria-label="Sections">
           <button type="button" aria-pressed={tab === "thilawa"} onClick={() => setTab("thilawa")}><BookOpenCheck size={17} aria-hidden="true" />Thilawa</button>
           <button type="button" aria-pressed={tab === "hifz"} onClick={() => setTab("hifz")}><BookOpenText size={17} aria-hidden="true" />Hifz</button>
+          <button type="button" aria-pressed={tab === "holiday"} onClick={() => setTab("holiday")}><CalendarRange size={17} aria-hidden="true" />Holiday plan</button>
         </nav>
       </header>
       <main className="td-body">
-        {tab === "thilawa"
+        {tab === "holiday" ? <HolidayPlanTeacher repo={holidayRepo} teacherId={TEACHER} teacherName="Demo teacher" students={HOLIDAY_STUDENTS} />
+          : tab === "thilawa"
           ? <TeacherThilawa students={THILAWA_STUDENTS} teacherId={TEACHER} makeRepo={thilawaRepo} makeClassRepo={classRepo} />
           : <TeacherHifz students={HIFZ_STUDENTS} teacherId={TEACHER} makeRepo={hifzRepo} />}
       </main>

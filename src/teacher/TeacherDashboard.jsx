@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, ClipboardCheck, FileText, BookOpen, BookOpenCheck, Users, ChevronRight, Sun } from "lucide-react";
+import { CalendarDays, CalendarRange, ClipboardCheck, FileText, BookOpen, BookOpenCheck, Users, ChevronRight, Sun } from "lucide-react";
 import { supabase } from "../supabaseClient.js";
 import { fmtTime, fmtDate } from "../exams/ExamUI.jsx";
 
@@ -12,6 +12,7 @@ import { fmtTime, fmtDate } from "../exams/ExamUI.jsx";
 const BUTTONS = [
   { key: "hifz", label: "Hifz", icon: BookOpen, tone: "lav" },
   { key: "thilawa", label: "Thilawa", icon: BookOpenCheck, tone: "aqua" },
+  { key: "holiday", label: "Holiday plan", icon: CalendarRange, tone: "blue" },
   { key: "students", label: "Students", icon: Users, tone: "rose" },
   { key: "timetable", label: "Timetable", icon: CalendarDays, tone: "blue" },
   { key: "attendance", label: "Attendance", icon: ClipboardCheck, tone: "green" },
@@ -47,7 +48,7 @@ const CSS = `
   .td-num b { display: block; font-size: 32px; line-height: 1; font-weight: 800; }
   .td-num span { font-size: 12.5px; opacity: 0.88; }
 
-  .td-buttons { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-top: 18px; }
+  .td-buttons { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; margin-top: 18px; }
   .td-btn {
     display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 8px; border-radius: 18px;
     background: #FFFFFF; border: 1px solid #C7DDF4; box-shadow: 0 10px 30px rgba(18,59,103,0.08); cursor: pointer;

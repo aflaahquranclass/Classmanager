@@ -9,6 +9,11 @@
 //
 // Body: { student_id: uuid } → { login: "AQC0001", password: "<one-time>" }
 // Calling it again resets the password to a new one-time password.
+//
+// A record that signs in with another record's Student ID (same student in
+// another class, students.login_student_id) gets that record's login: the
+// login is made for the main record, and the linked records share it (a
+// database trigger copies user_id to them).
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -52,9 +57,14 @@ Deno.serve(async (req) => {
 
   const { student_id } = await req.json().catch(() => ({}));
   if (!/^[0-9a-f-]{36}$/.test(student_id ?? "")) return json({ error: "Unknown student" }, 400);
-  const { data: student } = await admin.from("students")
-    .select("id, name, student_code, user_id").eq("id", student_id).maybeSingle();
+  let { data: student } = await admin.from("students")
+    .select("id, name, student_code, user_id, login_student_id").eq("id", student_id).maybeSingle();
   if (!student) return json({ error: "Student not found" }, 404);
+  if (student.login_student_id) {
+    ({ data: student } = await admin.from("students")
+      .select("id, name, student_code, user_id, login_student_id").eq("id", student.login_student_id).maybeSingle());
+    if (!student) return json({ error: "The record this student signs in with was not found" }, 404);
+  }
   if (!student.student_code) return json({ error: "This student has no Student ID yet" }, 400);
 
   const email = `${student.student_code.toLowerCase()}@${LOGIN_DOMAIN}`;

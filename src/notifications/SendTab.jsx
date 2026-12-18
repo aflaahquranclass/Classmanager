@@ -11,7 +11,7 @@ import { confirmDialog } from "../ConfirmDialog.jsx";
 import { hasThaana, thaanaChange } from "./thaanaKeyboard.js";
 import { createNotification, loadEmailStatus, loadNameChecks, confirmNames, forgetPassword } from "./smsSend.js";
 import { nameToThaana } from "../exams/thaanaNames.js";
-import { fillTemplate, smsParts, messageText, PASSWORD_WORDING } from "./templates.js";
+import { fillTemplate, smsParts, SMS_MAX_PARTS, messageText, PASSWORD_WORDING } from "./templates.js";
 import { saveMessageTemplate } from "./messageTemplates.js";
 import { MessageFields, LanguageSwitch } from "./MessageFields.jsx";
 
@@ -268,13 +268,19 @@ export function SendTab({ students, teachers, classes, templates, setTemplates, 
   // reset from here. Returns { passwords, userIds }, or null if the check failed.
   const makeLogins = async () => {
     const ids = newLogins.map((r) => r.student_id);
-    const { data: fresh, error } = await supabase.from("students").select("id, user_id").in("id", ids);
+    const { data: fresh, error } = await supabase.from("students").select("id, user_id, login_student_id").in("id", ids);
     if (error || !fresh) return null;
     const passwords = {}, userIds = {};
+    // Two records of one student (two classes) share one login: make it once.
+    const byLogin = {};
     for (const row of fresh) {
       if (row.user_id) { passwords[row.id] = "own"; userIds[row.id] = row.user_id; continue; }
-      const { data } = await supabase.functions.invoke("student-login", { body: { student_id: row.id } });
-      passwords[row.id] = data?.password || "none";
+      const main = row.login_student_id || row.id;
+      if (!byLogin[main]) {
+        const { data } = await supabase.functions.invoke("student-login", { body: { student_id: row.id } });
+        byLogin[main] = data?.password || "none";
+      }
+      passwords[row.id] = byLogin[main];
     }
     const made = Object.keys(passwords).filter((id) => !["own", "none"].includes(passwords[id]));
     if (made.length) {
@@ -290,6 +296,12 @@ export function SendTab({ students, teachers, classes, templates, setTemplates, 
 
   const useInApp = inApp && audience !== "numbers";
   const useSms = sms || audience === "numbers";
+  // The longest SMS anyone gets (each filled in with their own details). Over
+  // MessageOwl's limit it goes as two (or more) SMS: send-sms splits it.
+  const longestSms = !useSms || !raw.trim() ? 0 : personal
+    ? recipients.filter((r) => r.phone).reduce((n, r) => Math.max(n, smsParts(personalise(r))), 0)
+    : parts;
+  const tooLongForSms = longestSms > SMS_MAX_PARTS;
   const useEmail = email && audience !== "numbers";
   const withLogin = recipients.filter((r) => r.user_id).length;
   const withPhone = recipients.filter((r) => r.phone).length;
@@ -537,6 +549,7 @@ export function SendTab({ students, teachers, classes, templates, setTemplates, 
             {title && <b>{title}{"\n"}</b>}{preview || <span style={{ color: TP.secondaryText }}>Your message shows here.</span>}
           </div>
           {preview && <div className="nt-meta"><span>{preview.length} characters{useSms ? ` · ${parts} SMS part${parts === 1 ? "" : "s"} each` : ""}</span>{personal && <span>Details filled in for each person</span>}</div>}
+          {tooLongForSms && <div className="nt-meta" style={{ color: "#b54708", fontWeight: 600 }}><span>Longer than one SMS ({SMS_MAX_PARTS} parts): the longest is {longestSms} parts, so it goes as two messages, the second right after the first.</span></div>}
 
           <div className="nt-summary">
             <div className="nt-stat"><Users size={16} aria-hidden="true" /><b>{recipients.length}</b><span>people</span></div>

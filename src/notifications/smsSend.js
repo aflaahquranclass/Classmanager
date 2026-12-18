@@ -226,7 +226,9 @@ export async function issueAndSendPortalLogins(students, onProgress = () => {}) 
   const worker = async () => {
     for (let s = queue.shift(); s; s = queue.shift()) {
       const { data } = await supabase.functions.invoke("student-login", { body: { student_id: s.id } });
-      if (data?.password) items.push({ student: s, password: data.password });
+      // data.login: the Student ID they sign in with (another record's, for a
+      // student in two classes).
+      if (data?.password) items.push({ student: { ...s, studentCode: data.login || s.studentCode }, password: data.password });
       else failed.push(s.name);
       onProgress(++done, students.length);
     }

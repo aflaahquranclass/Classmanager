@@ -62,6 +62,33 @@ async function sendBatch(numbers: string[], body: string): Promise<SendResult> {
   return { error: `MessageOwl ${res.status}: ${text.slice(0, 300)}`, status: res.status, retryAfterMs: (retryAfter || 2) * 1000 };
 }
 
+// MessageOwl refuses a message over 10 SMS parts (670 characters with any
+// Dhivehi or other non-GSM letter, 1530 without). A longer message is cut into
+// pieces that fit, at a blank line or line break where it can be, and the
+// pieces are sent one after the other: the first 10 parts, then the rest.
+const MAX_PARTS = 10;
+const isUnicode = (t: string) => /[^\x0A\x0D\x20-\x7E£¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ¡ÄÖÑÜ§¿äöñüà€]/.test(t);
+function splitSms(msg: string): string[] {
+  const max = MAX_PARTS * (isUnicode(msg) ? 67 : 153);
+  const pieces: string[] = [];
+  let rest = msg.trim();
+  while (rest.length > max) {
+    const head = rest.slice(0, max);
+    // Break at the last paragraph, then line, then space in the second half
+    // of the piece; failing that, cut it where it is.
+    let at = -1;
+    for (const sep of ["\n\n", "\n", " "]) {
+      const i = head.lastIndexOf(sep);
+      if (i > max / 2) { at = i; break; }
+    }
+    if (at < 0) at = max;
+    pieces.push(rest.slice(0, at).trim());
+    rest = rest.slice(at).trim();
+  }
+  if (rest) pieces.push(rest);
+  return pieces;
+}
+
 // One batch, waiting out "Too many requests" between tries.
 async function sendWithRetry(numbers: string[], body: string): Promise<SendResult> {
   let last: SendResult = { error: "Not sent", status: 0, retryAfterMs: 0 };
@@ -142,7 +169,17 @@ Deno.serve(async (req) => {
     }
     const { msg, ids, phones } = batches[i];
     if (i > 0) await sleep(GAP_MS);
-    const { error, status } = await sendWithRetry(phones, msg);
+    // A long message goes as more than one SMS, in order.
+    const pieces = splitSms(msg);
+    let error: string | null = null, status = 0;
+    for (let p = 0; p < pieces.length; p++) {
+      if (p > 0) await sleep(GAP_MS);
+      ({ error, status } = await sendWithRetry(phones, pieces[p]));
+      if (error) {
+        if (p > 0) error = `Only the first ${p} of ${pieces.length} messages went. ${error}`;
+        break;
+      }
+    }
     if (!error) {
       sent += ids.length;
       await admin.from("notification_recipients").update({ sms_status: "sent", sms_error: null, sms_sent_at: new Date().toISOString() }).in("id", ids);

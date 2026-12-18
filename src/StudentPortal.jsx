@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
-import { BookOpen, BookOpenText, Flame, LayoutDashboard, LogOut, ContactRound, Lock, CalendarCheck, Wallet, BookOpenCheck, ListChecks, BookMarked, Presentation, Eye, EyeOff, FileText, Play, PenLine, RotateCw, CheckCircle2, LineChart, Mic, CalendarDays } from "lucide-react";
+import { BookOpen, BookOpenText, Flame, LayoutDashboard, LogOut, ContactRound, Lock, CalendarCheck, Wallet, BookOpenCheck, ListChecks, BookMarked, Presentation, Eye, EyeOff, FileText, Play, PenLine, RotateCw, CheckCircle2, LineChart, Mic, CalendarDays, CalendarCheck2 } from "lucide-react";
 import { TP, TP_SHARED_STYLES, TP_LOGO_FULL_WHITE_URL } from "./shared.jsx";
 import { supabase } from "./supabaseClient.js";
 import CheckMyReading, { hifzReadingTasks } from "./checkReading/CheckMyReading.jsx";
@@ -15,6 +15,7 @@ import { maldivesToday, maldivesMonth } from "./dates.js";
 import { hideSplash } from "./splash.jsx";
 import AuthShell from "./AuthShell.jsx";
 import { StudentExams } from "./exams/ExamUI.jsx";
+import { DEMO_EXAM_ROWS, DEMO_EXAM_REPORTS } from "./exams/examDemo.js";
 import { useBackNav, useBackLayer } from "./useBackNav.js";
 import MobileTabBar from "./MobileTabBar.jsx";
 import { NotificationBell } from "./notifications/NotificationBell.jsx";
@@ -29,6 +30,10 @@ import { PortalLangProvider, PortalDir, PortalLangSwitch, usePortalLang } from "
 import MyHifzPlan from "./MyHifzPlan.jsx";
 import { createSupabasePlanRepo, createMemoryPlanRepo } from "./hifz/myPlanRepo.js";
 import { ayahNumberOf, monthDays } from "./hifz/myPlan.js";
+import HolidayPlanStudent, { useHolidayPlans, pickPlan } from "./hifz/HolidayPlanStudent.jsx";
+import { schedule as holidaySchedule } from "./hifz/holidayPlan.js";
+import { createSupabaseHolidayRepo, createMemoryHolidayRepo } from "./hifz/holidayRepo.js";
+import { demoHolidayStore } from "./hifz/holidayDemo.js";
 
 // The teacher screens are only shown in the demo, so they load when it opens.
 const TeacherHifzStudent = lazy(() => import("./hifz/HifzTeacher.jsx").then((m) => ({ default: m.TeacherHifzStudent })));
@@ -312,21 +317,55 @@ function SetPassword({ studentName, onDone, onCancel }) {
   );
 }
 
-// Signed-in student → their own record, through my_student() (only the parts
-// the portal shows; students can't read the students table itself). Until
-// migration 20261125_student_portal_launch.sql is applied that function
-// doesn't exist yet, and the older way (their own row) is used.
-async function loadStudentForUser(userId) {
-  let { data, error } = await supabase.rpc("my_student").maybeSingle();
+// Signed-in student → their own records, through my_students() (only the
+// parts the portal shows; students can't read the students table itself).
+// A student in two classes (say Hifz and Thilawa) has a record for each, both
+// on one login: the main record (whose Student ID they sign in with) comes
+// first. Before migration 20261214_one_login_many_classes.sql that function
+// doesn't exist, and my_student() (one record) is used.
+async function loadStudentForUser() {
+  let { data, error } = await supabase.rpc("my_students");
   if (error?.code === "PGRST202") {
-    ({ data, error } = await supabase.from("students").select("id, name, student_code, class_id, class_name, fee, joined_month, programs").eq("user_id", userId).maybeSingle());
+    const one = await supabase.rpc("my_student").maybeSingle();
+    data = one.data ? [one.data] : [];
+    error = one.error;
   }
   if (error) throw new Error(error.message);
-  // A class named for Hifz or Thilawa decides the section, as it does for the
-  // teacher (inProgramSection): a "Thilawa Class" student saved as Hifz still
-  // gets the Thilawa pages, so student and teacher see the same thing.
-  const fromClass = data && classProgram(data.class_name);
-  return fromClass ? { ...data, programs: [fromClass] } : data;
+  return combineRecords(data || []);
+}
+
+// One student made of their records: the main record's name and Student ID,
+// every record's programs, and which record each program's pages use.
+// A class named for Hifz or Thilawa decides the section, as it does for the
+// teacher (inProgramSection): a "Thilawa Class" student saved as Hifz still
+// gets the Thilawa pages, so student and teacher see the same thing.
+export function combineRecords(rows) {
+  if (!rows.length) return null;
+  const records = rows.map(({ is_main: _main, ...r }) => {
+    const fromClass = classProgram(r.class_name);
+    return fromClass ? { ...r, programs: [fromClass] } : r;
+  });
+  const main = records[0];
+  const forProgram = (p) => (hasProgram(main, p) ? main : records.find((r) => hasProgram(r, p))) || null;
+  const programs = [...new Set(records.flatMap((r) => r.programs || []))];
+  return { ...main, programs: programs.length ? programs : main.programs, records, hifzRecord: forProgram("hifz"), thilawaRecord: forProgram("thilawa") };
+}
+
+// Attendance or Finance: one block per class record, headed by the class
+// when there is more than one.
+function RecordsByClass({ student, view, demo }) {
+  const list = student.records?.length ? student.records : [student];
+  if (list.length === 1) return <OneClassRecords record={list[0]} view={view} demo={demo} />;
+  return list.map((r) => (
+    <div key={r.id} className="sp-class-records">
+      <h2 className="sp-class-records-title">{r.class_name || r.student_code}</h2>
+      <OneClassRecords record={r} view={view} demo={demo} />
+    </div>
+  ));
+}
+function OneClassRecords({ record, view, demo }) {
+  const records = useStudentRecords(record, demo);
+  return view === "attendance" ? <StudentAttendance records={records} /> : <StudentFinance student={record} records={records} demo={demo} />;
 }
 
 // Check my Reading is still being built: until this is true, students see a
@@ -340,6 +379,8 @@ const NAV = [
   { key: "hifz-progress", label: "Hifz progress", Icon: LineChart, program: "hifz" },
   // The student's own plan (not shared with teachers), for every student.
   { key: "my-plan", label: "My Hifz Plan", Icon: CalendarDays },
+  // The teacher's plan for a school holiday: only while the student has one.
+  { key: "holiday", label: "Holiday Plan", Icon: CalendarCheck2, holiday: true },
   { key: "thilawa-class", label: "Class", Icon: BookOpen, program: "thilawa" },
   { key: "thilawa-assigned", label: "Teacher's Reading", Icon: ListChecks, program: "thilawa" },
   { key: "thilawa-free", label: "Free Reading", Icon: BookMarked, program: "thilawa" },
@@ -398,7 +439,7 @@ function StudentPortalScreens() {
 
   const routeUser = useCallback(async (user) => {
     try {
-      const student = await loadStudentForUser(user.id);
+      const student = await loadStudentForUser();
       if (!student) {
         // This browser only: a teacher or admin opening the student address
         // must not be signed out on their other devices.
@@ -437,12 +478,16 @@ function StudentPortalScreens() {
   };
 
   const student = auth.student;
+  // Each program's pages use that program's class record (a student in two
+  // classes has one of each; otherwise both are the one record).
+  const hifzId = (student?.hifzRecord || student)?.id;
+  const thilawaRecord = student?.thilawaRecord || student;
   const repo = useMemo(() => {
     if (!student || !hasProgram(student, "hifz")) return null;
-    return DEMO ? createMemoryHifzRepo(hifzDemoStore, student.id, { asStudent: true }) : createSupabaseHifzRepo(supabase, student.id);
-  }, [student]);
+    return DEMO ? createMemoryHifzRepo(hifzDemoStore, hifzId, { asStudent: true }) : createSupabaseHifzRepo(supabase, hifzId);
+  }, [student, hifzId]);
   // My Hifz Plan: the student's own month plans.
-  const planRepo = useMemo(() => (!student ? null : DEMO ? createMemoryPlanRepo(planDemoStore) : createSupabasePlanRepo(supabase, student.id)), [student]);
+  const planRepo = useMemo(() => (!student ? null : DEMO ? createMemoryPlanRepo(planDemoStore) : createSupabasePlanRepo(supabase, hifzId)), [student, hifzId]);
   // Kept fresh live (teacher's changes) for the dashboard and header streak.
   const { state: summary, refresh: refreshHifz } = useHifz(repo);
 
@@ -450,13 +495,13 @@ function StudentPortalScreens() {
   const doesThilawa = hasProgram(student, "thilawa");
   const thilawaRepo = useMemo(() => {
     if (!student || !doesThilawa) return null;
-    return DEMO ? createMemoryThilawaRepo(thilawaDemoStore, student.id, { asStudent: true }) : createSupabaseThilawaRepo(supabase, student.id);
-  }, [student, doesThilawa]);
-  // The student's class: its open reading and Tajweed topics.
+    return DEMO ? createMemoryThilawaRepo(thilawaDemoStore, thilawaRecord.id, { asStudent: true }) : createSupabaseThilawaRepo(supabase, thilawaRecord.id);
+  }, [student, doesThilawa, thilawaRecord]);
+  // The student's Thilawa class: its open reading and Tajweed topics.
   const classRepo = useMemo(() => {
-    if (!student?.class_id || !doesThilawa) return null;
-    return DEMO ? createMemoryClassRepo(classDemoStore, student.class_id, { asStudent: true }) : createSupabaseClassRepo(supabase, student.class_id);
-  }, [student, doesThilawa]);
+    if (!thilawaRecord?.class_id || !doesThilawa) return null;
+    return DEMO ? createMemoryClassRepo(classDemoStore, thilawaRecord.class_id, { asStudent: true }) : createSupabaseClassRepo(supabase, thilawaRecord.class_id);
+  }, [thilawaRecord, doesThilawa]);
   const { state: classState } = useClassThilawa(classRepo);
   const refreshThilawa = useCallback(async () => {
     if (!thilawaRepo) return;
@@ -481,14 +526,27 @@ function StudentPortalScreens() {
   const demoClassTeacherRepo = useMemo(() => (DEMO && student ? createMemoryClassRepo(classDemoStore, student.class_id, { teacherId: "demo-teacher" }) : null), [student]);
   const demoMakeStudentRepo = useCallback((id) => createMemoryThilawaRepo(thilawaDemoStore, id, { teacherId: "demo-teacher" }), []);
   const demoHifzTeacherRepo = useMemo(() => (DEMO && student ? createMemoryHifzRepo(hifzDemoStore, student.id, { teacherId: "demo-teacher" }) : null), [student]);
-  const nav = NAV.filter((n) => !n.program || hasProgram(student, n.program)).map((n) => ({ ...n, label: t(n.label) }));
+  // Holiday plans from the teacher (on now, coming up or just ended).
+  const holidayRepo = useMemo(() => (DEMO ? createMemoryHolidayRepo(demoHolidayStore(student?.id)) : createSupabaseHolidayRepo(supabase)), [student?.id]);
+  const [holidayPlans, , setHolidayPlans] = useHolidayPlans(student ? holidayRepo : null, student ? [student.id, student.hifzRecord?.id, student.thilawaRecord?.id] : []);
+  const holidayNow = pickPlan(holidayPlans, maldivesToday());
+  const holidayStep = (() => {
+    const today = maldivesToday();
+    if (!holidayNow || holidayNow.start_date > today || holidayNow.end_date < today) return null;
+    const left = holidaySchedule(holidayNow, today).lessons.filter((l) => l.due === today && !l.done).length;
+    return {
+      Icon: CalendarCheck2, kicker: holidayNow.title,
+      title: left ? t(left === 1 ? "{n} holiday lesson for today" : "{n} holiday lessons for today", { n: left }) : t("Today's holiday lessons are done. MashaAllah!"),
+      go: t("Open"), onClick: () => setView("holiday"),
+    };
+  })();
+  const nav = NAV.filter((n) => (!n.program || hasProgram(student, n.program)) && (!n.holiday || holidayPlans?.length)).map((n) => ({ ...n, label: t(n.label) }));
   if (DEMO) {
     nav.push({ key: "demo-teacher-hifz", label: "Teacher: Hifz (demo)", Icon: Presentation });
     nav.push({ key: "demo-teacher", label: "Teacher: Thilawa (demo)", Icon: Presentation });
   }
 
   const ready = auth.status === "ready";
-  const records = useStudentRecords(ready ? student : null, DEMO);
   const hasPlan = !!summary;
   // Dashboard progress is measured in ayahs (out of 6236), not pages.
   const ayahsMemorized = hasPlan ? summary.stats.ayahs : 0;
@@ -629,6 +687,8 @@ function StudentPortalScreens() {
         ${HIFZ_CSS}
         ${thilawaCss()}
         ${MOTIVATION_FONT_CSS}
+        .sp-class-records + .sp-class-records { margin-top: 28px; }
+        .sp-class-records-title { margin: 0 0 12px; font-size: 17px; font-weight: 700; color: #1d3f7a; }
         .sp-switch { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E3ECF5; box-shadow: 0 1px 2px rgba(16,40,70,0.04); }
         .sp-switch button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: none; border-radius: 12px; background: transparent; color: ${TP.navy}; font: inherit; font-weight: 700; font-size: 15px; cursor: pointer; }
         .sp-switch button[aria-selected="true"] { background: ${TP.gradStart}; color: #FFFFFF; box-shadow: none; }
@@ -789,6 +849,7 @@ function StudentPortalScreens() {
           </HifzProgress>
         )}
         {view === "my-plan" && planRepo && <MyHifzPlan repo={planRepo} memorised={summary?.memorized} />}
+        {view === "holiday" && <HolidayPlanStudent repo={holidayRepo} plans={holidayPlans} setPlans={setHolidayPlans} studentName={student.name} studentCode={student.student_code} />}
         {view === "thilawa-class" && doesThilawa && <StudentClassReading classRepo={classRepo} data={thilawa} onGo={setView} />}
         {view === "thilawa" && doesThilawa && <ThilawaTracker data={thilawa} />}
         {view === "thilawa-assigned" && doesThilawa && <AssignedReading repo={thilawaRepo} data={thilawa} refresh={refreshThilawa} />}
@@ -804,8 +865,7 @@ function StudentPortalScreens() {
               repo={demoTeacherRepo} onChanged={refreshThilawa} /></Suspense>
           </>
         )}
-        {view === "attendance" && <StudentAttendance records={records} />}
-        {view === "finance" && <StudentFinance student={student} records={records} demo={DEMO} />}
+        {(view === "attendance" || view === "finance") && <RecordsByClass student={student} view={view} demo={DEMO} />}
         {view === "check-reading" && !CHECK_READING_LIVE && (
           <section className="sp-card" aria-label={t("Check my Reading")} style={{ padding: "40px 24px", textAlign: "center" }}>
             <span aria-hidden="true" style={{ display: "inline-grid", placeItems: "center", width: 64, height: 64, borderRadius: 20, background: "#eaf1fb", color: "#2a5ea8", marginBottom: 14 }}><Mic size={30} /></span>
@@ -822,9 +882,7 @@ function StudentPortalScreens() {
             })) : []),
           ]} />
         )}
-        {view === "exams" && (DEMO
-          ? <section className="sp-card hz-muted" style={{ padding: 18 }}>Exams aren't shown in demo mode.</section>
-          : <StudentExams emptyText={t("No exams scheduled for you yet.")} />)}
+        {view === "exams" && <StudentExams emptyText={t("No exams scheduled for you yet.")} demo={DEMO ? { rows: DEMO_EXAM_ROWS, reports: DEMO_EXAM_REPORTS } : null} />}
 
         {view === "dashboard" && doesHifz && doesThilawa && (
           <div className="sp-switch" role="tablist" aria-label={t("Dashboard")}>
@@ -848,6 +906,7 @@ function StudentPortalScreens() {
         {view === "dashboard" && dash === "hifz" && (
         <div className="sh">
         <style>{HOME_CSS}</style>
+        {holidayStep && <NextStepButton step={holidayStep} />}
         <NextStepButton step={hifzStep} loading={t("Loading your Hifz…")} />
         <QuickTiles tiles={hifzTiles} />
 

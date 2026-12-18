@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
-import { Users, Languages, GraduationCap, Wallet, ArrowRight, ChevronRight, ChevronLeft, LayoutDashboard, CalendarDays, Search, X, PartyPopper, ClipboardCheck, BookOpen, LogOut, KeyRound, Layers, CheckCircle2, XCircle, Ban, Clock, Repeat2, Trash2, AlertTriangle, Sun, CheckCheck, Shield, Eye, EyeOff, Mail, Lock, Menu, Image as ImageIcon, FileText, RotateCw, User, Phone, Plus, UserCheck, UserPlus, Bell, Star, BookOpenCheck, Quote, Megaphone, CalendarCheck, ShoppingBag } from "lucide-react";
+import { Users, CalendarRange, Languages, GraduationCap, Wallet, ArrowRight, ChevronRight, ChevronLeft, LayoutDashboard, CalendarDays, Search, X, PartyPopper, ClipboardCheck, BookOpen, LogOut, KeyRound, Layers, CheckCircle2, XCircle, Ban, Clock, Repeat2, Trash2, AlertTriangle, Sun, CheckCheck, Shield, Eye, EyeOff, Mail, Lock, Menu, Image as ImageIcon, FileText, RotateCw, User, Phone, Plus, UserCheck, UserPlus, Bell, Star, BookOpenCheck, Quote, Megaphone, CalendarCheck, ShoppingBag } from "lucide-react";
 import { supabase, passwordRecoveryLink, authLinkError } from "./supabaseClient.js";
+import { createSupabaseHolidayRepo } from "./hifz/holidayRepo.js";
 import { TP, TP_SHARED_STYLES, TP_LOGO_FULL_WHITE_URL, TP_PATTERN_SIDEBAR_URL, TP_PATTERN_MAIN_URL, MONTH_NAMES, monthLabel, shiftMonth, fmtMoney, SearchableSelect } from "./shared.jsx";
 import { PORTAL } from "./portal.js";
 import { maldivesMonth, maldivesToday } from "./dates.js";
@@ -25,6 +26,8 @@ import TeacherDashboard from "./teacher/TeacherDashboard.jsx";
 import TeacherStudents from "./teacher/TeacherStudents.jsx";
 // Loaded when opened.
 const TeacherThilawa = lazy(() => import("./thilawa/ThilawaTeacher.jsx").then((m) => ({ default: m.TeacherThilawa })));
+const HolidayPlanTeacher = lazy(() => import("./hifz/HolidayPlanTeacher.jsx"));
+const holidayRepo = createSupabaseHolidayRepo(supabase);
 const TeacherHifz = lazy(() => import("./hifz/HifzTeacher.jsx").then((m) => ({ default: m.TeacherHifz })));
 
 // Admin tabs: each is downloaded the first time it's opened, so teachers never
@@ -806,6 +809,7 @@ export default function App() {
     sharePercent: r.teacher_share_percent, schedule: r.schedule, joinedMonth: r.joined_month,
     email: r.email, studentCode: r.student_code || "", inGroup: !!r.in_group, nic: r.nic || "", atollIsland: r.atoll_island || "",
     programs: r.programs?.length ? r.programs : ["hifz"],
+    loginStudentId: r.login_student_id || null,
   });
   const TEACHER_TO_DB = (t) => ({
     name: t.name, subject: t.subject || null, phone: t.phone || null, email: t.email || null,
@@ -1791,6 +1795,36 @@ export default function App() {
     if (row) setStudents((prev) => prev.map((x) => (x.id === studentId ? STUDENT_FROM_DB(row) : x)));
   };
 
+  // A student in two classes has a record for each. One record can sign in
+  // with the other's Student ID (login_student_id): one login, and the portal
+  // shows both classes. A database trigger gives it the other record's login.
+  const setStudentLoginLink = async (studentId, mainId) => {
+    const s = students.find((x) => x.id === studentId);
+    const main = students.find((x) => x.id === (mainId || s?.loginStudentId));
+    if (!s) return;
+    const ok = mainId
+      ? await confirmDialog({
+        title: `Sign in with ${main?.studentCode}?`,
+        message: `${s.name} (${s.studentCode}, ${s.className || "no class"}) will use the same portal login as ${main?.name} (${main?.studentCode}, ${main?.className || "no class"}). After signing in they see both classes.`
+          + (s.userId && !s.loginStudentId ? ` The login for ${s.studentCode} stops working.` : ""),
+        confirmLabel: "Use one login", danger: false,
+      })
+      : await confirmDialog({
+        title: `Give ${s.studentCode} its own login?`,
+        message: `${s.name} stops signing in with ${main?.studentCode} for this class. Create a login for ${s.studentCode} afterwards.`,
+        confirmLabel: "Separate", danger: true,
+      });
+    if (!ok) return;
+    setStudentLinkError("");
+    setStudentOtp(null);
+    const { error } = await supabase.from("students").update({ login_student_id: mainId || null }).eq("id", studentId);
+    if (error) { setStudentLinkError(error.message); return; }
+    const { data: rows } = await supabase.from("students").select("*").in("id", [studentId, main?.id].filter(Boolean));
+    const byId = new Map((rows || []).map((r) => [r.id, STUDENT_FROM_DB(r)]));
+    setStudents((prev) => prev.map((x) => byId.get(x.id) || x));
+    showToast(mainId ? `${s.studentCode} now signs in with ${main?.studentCode}` : `${s.studentCode} has its own login again`);
+  };
+
   // Sends the just-issued login details to the student (template:
   // Notifications → Templates → Student portal login), with their name.
   const [sendingLoginSms, setSendingLoginSms] = useState(false);
@@ -1800,7 +1834,7 @@ export default function App() {
     const to = [s.phone && `SMS to ${s.phone}`, s.email && `email to ${s.email}`].filter(Boolean).join(" and ");
     if (!(await confirmDialog({ title: `Send login details to ${s.name}?`, message: `Their Student ID and one-time password, by ${to}.`, confirmLabel: "Send", danger: false }))) return;
     setSendingLoginSms(true);
-    const { ok, message } = await sendPortalLogin(s, studentOtp.password);
+    const { ok, message } = await sendPortalLogin({ ...s, studentCode: studentOtp.login }, studentOtp.password);
     setSendingLoginSms(false);
     showToast(ok ? `Login details: ${message}` : message);
   };
@@ -3331,6 +3365,7 @@ export default function App() {
             { key: "exams", label: "Exams", icon: FileText, onClick: () => { setSection("exams"); setExamView("scheduled"); } },
             { key: "hifz", label: "Hifz", icon: BookOpen, onClick: () => setSection("hifz") },
             { key: "thilawa", label: "Thilawa", icon: BookOpenCheck, onClick: () => setSection("thilawa") },
+            { key: "holiday", label: "Holiday plan", icon: CalendarRange, onClick: () => setSection("holiday") },
             { key: "students", label: "My students", icon: Users, onClick: () => setSection("students") },
           ]}
           tabs={(() => {
@@ -3413,6 +3448,12 @@ export default function App() {
             {section === "hifz" && (
               <Suspense fallback={<LogoLoader label="Loading Hifz…" />}>
                 <TeacherHifz teacherId={loggedInTeacherId} onMarked={markPresentFromHifz} students={students.filter((s) => s.teacherId === loggedInTeacherId && inProgramSection(s, "hifz", classes.find((c) => c.id === s.classId)?.program))} />
+              </Suspense>
+            )}
+
+            {section === "holiday" && (
+              <Suspense fallback={<LogoLoader label="Loading holiday plans…" />}>
+                <HolidayPlanTeacher repo={holidayRepo} teacherId={loggedInTeacherId} teacherName={teacherName(loggedInTeacherId)} classBadge={(className) => { const code = classCode(className); return { code, badge: classBadgeStyle(code) }; }} students={students.filter((s) => s.teacherId === loggedInTeacherId && inProgramSection(s, "hifz", classes.find((c) => c.id === s.classId)?.program))} />
               </Suspense>
             )}
 
@@ -5060,7 +5101,8 @@ export default function App() {
                             ? students.filter((s) => s.name.toLowerCase().includes(q) || (s.className || "").toLowerCase().includes(q) || (s.studentCode || "").toLowerCase().includes(q) || phoneMatches(s))
                             : students).filter((s) => !studentNoPhone || !s.phone);
                           const noPhoneCount = students.filter((s) => !s.phone).length;
-                          const needLogin = students.filter((s) => !s.userId && s.phone);
+                          // A record that signs in with another record's ID gets its login from that one.
+                          const needLogin = students.filter((s) => !s.userId && s.phone && !s.loginStudentId);
                           const loginBar = students.length > 0 && (
                             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "12px" }}>
                               {needLogin.length > 0 && (
@@ -5613,7 +5655,15 @@ export default function App() {
                               )}
 
                               {editingStudentId && (() => {
-                                const linked = students.find((st) => st.id === editingStudentId)?.userId;
+                                const me = students.find((st) => st.id === editingStudentId);
+                                const linked = me?.userId;
+                                // Same student in another class: one login for both records.
+                                const loginMain = me?.loginStudentId ? students.find((st) => st.id === me.loginStudentId) : null;
+                                const alsoHere = students.filter((st) => st.loginStudentId === editingStudentId);
+                                const digits = (v) => String(v || "").replace(/\D/g, "").slice(-7);
+                                const choices = students.filter((st) => st.id !== editingStudentId && !st.loginStudentId).sort((a, b) => a.name.localeCompare(b.name));
+                                const samePhone = me?.phone ? choices.filter((st) => digits(st.phone) && digits(st.phone) === digits(me.phone)) : [];
+                                const choiceLabel = (st) => `${st.name} · ${st.studentCode} · ${st.className || "no class"}`;
                                 return (
                                   <div className="lc-card" style={{ background: C.g, marginTop: "12px" }}>
                                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "8px" }}>
@@ -5621,8 +5671,31 @@ export default function App() {
                                       <span className={`lc-badge ${linked ? "lc-badge-paid" : "lc-badge-pending"}`} style={{ cursor: "default" }}>{linked ? "Login linked" : "Not linked"}</span>
                                     </div>
                                     <div style={{ fontSize: "13px", color: C.w, marginBottom: "8px" }}>
-                                      Login: <strong>{students.find((st) => st.id === editingStudentId)?.studentCode || "—"}</strong> (Student ID)
+                                      Login: <strong>{(loginMain || me)?.studentCode || "—"}</strong> (Student ID)
+                                      {loginMain && <> — the same login as {loginMain.name}'s record in {loginMain.className || "another class"}</>}
                                     </div>
+                                    {alsoHere.length > 0 && (
+                                      <div style={{ fontSize: "12px", color: C.a, marginBottom: "8px" }}>
+                                        Also signs in to: {alsoHere.map((st) => `${st.studentCode} (${st.className || "no class"})`).join(", ")}. After signing in they see every class.
+                                      </div>
+                                    )}
+                                    {alsoHere.length === 0 && (
+                                      <div style={{ marginBottom: "10px" }}>
+                                        <label style={{ fontSize: "12px", color: C.a, display: "block", marginBottom: "4px" }}>Same student in another class?</label>
+                                        <select className="lc-select" style={{ width: "100%" }} value={me?.loginStudentId || ""}
+                                          onChange={(e) => setStudentLoginLink(editingStudentId, e.target.value || null)}>
+                                          <option value="">No: signs in with own Student ID ({me?.studentCode || "—"})</option>
+                                          {samePhone.length > 0 && (
+                                            <optgroup label="Same phone number">
+                                              {samePhone.map((st) => <option key={st.id} value={st.id}>Yes: signs in with {choiceLabel(st)}</option>)}
+                                            </optgroup>
+                                          )}
+                                          <optgroup label="All students">
+                                            {choices.filter((st) => !samePhone.includes(st)).map((st) => <option key={st.id} value={st.id}>Yes: signs in with {choiceLabel(st)}</option>)}
+                                          </optgroup>
+                                        </select>
+                                      </div>
+                                    )}
                                     {studentOtp ? (
                                       <div style={{ background: "#fff", border: `1px solid ${TP.border}`, borderRadius: "8px", padding: "10px 12px", marginBottom: "8px" }}>
                                         <div style={{ fontSize: "12px", color: C.a }}>One-time password — share it with the student now; it won't be shown again.</div>

@@ -1238,11 +1238,12 @@ export function TeacherScheduledExams({ teacherId, onStart, onEdit, showToast })
 // One finished exam's report for the student: the result, the marked
 // questions (or, for Thilawa, the pages with the marked words) and the
 // teacher's comments. Only finished exams can be opened (my_exam_report).
-function StudentReport({ row, onClose }) {
+function StudentReport({ row, onClose, demoReport = null }) {
   const { t, q, date } = usePortalLang();
-  const [report, setReport] = useState(null);
+  const [report, setReport] = useState(demoReport);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (demoReport) return;
     supabase.rpc("my_exam_report", { p_candidate: row.id }).then(({ data, error }) => {
       if (error || !data) setFailed(true); else setReport(data);
     });
@@ -1298,11 +1299,13 @@ function StudentReport({ row, onClose }) {
 // With emptyText (the Exams page) it says when there are none and shows the
 // whole history; without it (the Hifz dashboard) it shows only what's coming
 // up, and nothing until there's an exam.
-export function StudentExams({ emptyText } = {}) {
+// `demo` ({ rows, reports }) shows sample exams without the database.
+export function StudentExams({ emptyText, demo = null } = {}) {
   const { t, q, date } = usePortalLang();
-  const [rows, setRows] = useState(null);
+  const [rows, setRows] = useState(demo ? demo.rows : null);
   const [openId, setOpenId] = useState(null);
   useEffect(() => {
+    if (demo) return;
     supabase.rpc("my_exam_schedule").then(({ data, error }) => setRows(!error && data ? data : []));
   }, []);
   const upcoming = (rows || []).filter((r) => r.status === "scheduled").reverse();
@@ -1370,7 +1373,7 @@ export function StudentExams({ emptyText } = {}) {
           {history.map(item)}
         </section>
       )}
-      {open && <StudentReport row={open} onClose={() => setOpenId(null)} />}
+      {open && <StudentReport row={open} demoReport={demo?.reports[open.id] || null} onClose={() => setOpenId(null)} />}
     </>
   );
 }

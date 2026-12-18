@@ -11,7 +11,7 @@ import { TP, monthLabel, fmtMoney } from "../shared.jsx";
 import { confirmDialog } from "../ConfirmDialog.jsx";
 import { THAANA_FONT } from "../exams/reportStrings.js";
 import { thaanaChange, hasThaana } from "../notifications/thaanaKeyboard.js";
-import { PLACEHOLDER_LABELS, DEFAULT_TEMPLATE_BODIES, fillTemplate, smsParts, reminderSubject } from "../notifications/templates.js";
+import { PLACEHOLDER_LABELS, DEFAULT_TEMPLATE_BODIES, fillTemplate, smsParts, SMS_MAX_PARTS, smsMaxChars, reminderSubject } from "../notifications/templates.js";
 import { loadTemplates, loadDvNames, createNotification } from "../notifications/smsSend.js";
 
 const PLACEHOLDERS = ["name", "student_id", "month", "fee", "class"];
@@ -43,6 +43,15 @@ export default function UnpaidMessage({ students, teachers, monthKey, onClose, s
   const fill = (s) => fillTemplate(text, s, { teacherName: teachers.find((t) => t.id === s.teacherId)?.name || "", monthKey, dvNames });
   const preview = selected[0] ? fill(selected[0]) : text;
   const parts = smsParts(preview);
+  // The longest SMS once each student's name, class and fee are filled in.
+  // Over MessageOwl's limit it goes as two (or more) SMS: the first 10 parts,
+  // then the rest (send-sms splits it).
+  const longest = bySms ? selected.filter((s) => s.phone).reduce((best, s) => {
+    const t = fill(s);
+    return t.length > (best?.text.length || 0) ? { name: s.name, text: t } : best;
+  }, null) : null;
+  const longestParts = longest ? smsParts(longest.text) : 0;
+  const tooLong = longestParts > SMS_MAX_PARTS;
 
   const insert = (key) => {
     const el = ref.current;
@@ -150,6 +159,11 @@ export default function UnpaidMessage({ students, teachers, monthKey, onClose, s
                 <div className="um-label"><span>Preview{selected[0] ? ` — ${selected[0].name}` : ""}</span></div>
                 <div className="um-preview" dir="auto" style={hasThaana(preview) ? { fontFamily: THAANA_FONT, lineHeight: 1.9 } : undefined}>{preview}</div>
                 <div className="um-meta">{preview.length} characters · {parts} SMS part{parts === 1 ? "" : "s"}</div>
+                {tooLong && (
+                  <div className="um-meta" style={{ color: "#b54708", fontWeight: 600 }}>
+                    Longer than one SMS ({SMS_MAX_PARTS} parts, {smsMaxChars(longest.text)} characters): {longest.name}'s is {longest.text.length} characters, so it goes as two messages, the second right after the first. Shorten it by {longest.text.length - smsMaxChars(longest.text)} characters to send it as one.
+                  </div>
+                )}
               </>
             )}
 
