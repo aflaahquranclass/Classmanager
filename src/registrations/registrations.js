@@ -109,15 +109,32 @@ export const fmtDays = (days) => {
   const list = DAYS.filter((d) => (days || []).includes(d));
   return list.length === 7 ? "Every day" : list.join(", ");
 };
-// The same in Dhivehi for the registration forms: "4:30 ހަވީރު",
-// "އާދިއްތަ، ހޯމަ", "100 ރުފިޔާ".
+// The same in Dhivehi for the registration forms, in 24-hour time: "16:30
+// ހަވީރު", "18:20 މަޣްރިބު ނަމާދަށްފަހު", "އާދިއްތަ، ހޯމަ", "100 ރުފިޔާ". From
+// 18:00 to 19:29 is after maghrib (isha is about 19:25 in Male').
+const partDv = (h, m) => {
+  if (h < 12) return "ހެނދުނު";
+  if (h < 16) return "މެންދުރުފަހު";
+  if (h < 18) return "ހަވީރު";
+  if (h * 60 + (m || 0) < 19 * 60 + 30) return "މަޣްރިބު ނަމާދަށްފަހު";
+  return "ރޭގަނޑު";
+};
+const hhmm = (h, m) => `${String(h).padStart(2, "0")}:${String(m || 0).padStart(2, "0")}`;
 export function fmtTimeDv(t) {
   const [h, m] = (t || "").split(":").map(Number);
   if (Number.isNaN(h)) return t || "";
-  const part = h < 12 ? "ހެނދުނު" : h < 16 ? "މެންދުރުފަހު" : h < 19 ? "ހަވީރު" : "ރޭގަނޑު";
-  return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, "0")} ${part}`;
+  return `${hhmm(h, m)} ${partDv(h, m)}`;
 }
-export const fmtTimeRangeDv = (start, end) => (end ? `${fmtTimeDv(start)} – ${fmtTimeDv(end)}` : fmtTimeDv(start));
+// "18:30 – 19:15 މަޣްރިބު ނަމާދަށްފަހު": the part of the day once when both
+// ends share it.
+export const fmtTimeRangeDv = (start, end) => {
+  if (!end) return fmtTimeDv(start);
+  const [h1, m1] = (start || "").split(":").map(Number);
+  const [h2, m2] = end.split(":").map(Number);
+  if (Number.isNaN(h1) || Number.isNaN(h2)) return `${fmtTimeDv(start)} – ${fmtTimeDv(end)}`;
+  const p1 = partDv(h1, m1), p2 = partDv(h2, m2);
+  return p1 === p2 ? `${hhmm(h1, m1)} – ${hhmm(h2, m2)} ${p1}` : `${fmtTimeDv(start)} – ${fmtTimeDv(end)}`;
+};
 export const fmtDaysDv = (days) => {
   const list = DAYS.filter((d) => (days || []).includes(d));
   return list.length === 7 ? "ކޮންމެ ދުވަހަކު" : list.map((d) => DAYS_DV[d]).join("، ");
