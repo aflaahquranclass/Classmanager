@@ -288,7 +288,7 @@ function RegisterForm({ category, startGroup, navigate }) {
         <CheckCircle2 size={52} aria-hidden="true" />
         <h1 className="ld-h2">ޝުކުރިއްޔާ!</h1>
         <p className="ld-rv-big">ރަޖިސްޓްރޭޝަން ފޮނުވިއްޖެ.</p>
-        <p className="ld-lead">ފައިސާ ޖަމާކުރި ސްލިޕް ޗެކްކޮށް، ތިޔަ ތަން ކަށަވަރުކުރުމަށް <span dir="ltr">{form.viber}</span> ވައިބަރ ނަންބަރަށް ގުޅާނަން.</p>
+        <p className="ld-lead">ޤުރްއާން ކުލާހުގެ ފަރާތުން ބައިވެރި ވެފައިވާ ކުލާހުގެ ވައިބަރ ގުރޫޕްއަށް އެޑްކޮށްލަ ދެއްވާނަން އަދި އިތުރު މައުލޫމާތު ވަކިން ހިއްސާކޮށްލަ ދެއްވާނަން! އިން ޝާ الله</p>
         <button type="button" className="ld-btn ld-btn-outline" onClick={restart}>އެހެން ދަރިވަރަކު ރަޖިސްޓަރީ ކުރައްވާ</button>
       </Card>
     );
