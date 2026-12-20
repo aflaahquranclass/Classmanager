@@ -3,7 +3,7 @@
 --   category        not used (the forms ask only for a description)
 --   paid_to         shop or person paid
 --   payment_method  Cash / Card / Transfer
---   bill_number     the number printed on the bill or receipt
+--   bill_number     not used (the forms take only the bill photo / PDF)
 --   bill_path       file in the private expense-bills bucket
 --   notes           anything else
 -- Older rows keep working: every new column is optional.

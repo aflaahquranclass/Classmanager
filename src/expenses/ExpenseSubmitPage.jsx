@@ -15,7 +15,7 @@ const PICK_MAX_BYTES = 25 * 1024 * 1024; // big phone photos are shrunk first
 
 const EMPTY = {
   submittedBy: "", contact: "", description: "", amount: "",
-  date: "", paidTo: "", paymentMethod: "Cash", billNumber: "", notes: "",
+  date: "", paidTo: "", paymentMethod: "Cash", notes: "",
 };
 
 const MESSAGES = {
@@ -54,7 +54,6 @@ export async function submitExpense(form, picked) {
       expense_date: form.date,
       paid_to: form.paidTo.trim(),
       payment_method: form.paymentMethod,
-      bill_number: form.billNumber.trim(),
       notes: form.notes.trim(),
     },
     p_bill_path: path,
@@ -187,9 +186,6 @@ export default function ExpenseSubmitPage() {
             </div>
 
             <h2 className="xp-sec"><span>3</span> Bill</h2>
-            <Field label="Bill / receipt number" hint="If the bill has one">
-              <input className="xp-in" value={form.billNumber} onChange={set("billNumber")} placeholder="e.g. INV-20431" />
-            </Field>
             <label className={`xp-drop ${file ? "xp-drop-has" : ""} ${errors.bill ? "xp-drop-err" : ""}`}>
               <input type="file" accept={BILL_ACCEPT} onChange={pickFile} aria-label="Bill photo or PDF" />
               {preview ? <img src={preview} alt="Selected bill" /> : file ? <FileText size={30} aria-hidden="true" /> : <Upload size={30} aria-hidden="true" />}

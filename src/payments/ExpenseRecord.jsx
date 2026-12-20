@@ -22,7 +22,6 @@ export const rowToExpense = (r) => ({
   date: r.expense_date,
   paidTo: r.paid_to || "",
   paymentMethod: r.payment_method || "",
-  billNumber: r.bill_number || "",
   billPath: r.bill_path || "",
   notes: r.notes || "",
 });
@@ -44,7 +43,6 @@ export async function saveExpense(month, form, file) {
     expense_date: form.date || null,
     paid_to: form.paidTo.trim() || null,
     payment_method: form.paymentMethod || null,
-    bill_number: form.billNumber.trim() || null,
     bill_path: billPath,
     notes: form.notes.trim() || null,
   }).select().single();
@@ -67,7 +65,7 @@ async function billUrl(path) {
   return data.signedUrl;
 }
 
-const EMPTY = { description: "", amount: "", date: "", paidTo: "", paymentMethod: "Cash", billNumber: "", notes: "" };
+const EMPTY = { description: "", amount: "", date: "", paidTo: "", paymentMethod: "Cash", notes: "" };
 
 const CSS = `
 .ex-section { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: ${TP.teal}; margin: 4px 0 10px; }
@@ -169,8 +167,6 @@ export function ExpenseForm({ month, onSaved, showToast }) {
       </div>
 
       <div className="ex-section">Bill</div>
-      <label className="ex-label" htmlFor="ex-billno">Bill / receipt number</label>
-      <input id="ex-billno" className="lc-input" style={{ marginBottom: "10px" }} value={form.billNumber} onChange={set("billNumber")} placeholder="e.g. INV-20431" />
       <label className={`ex-drop ${file ? "ex-drop-has" : ""}`}>
         <input type="file" accept={BILL_ACCEPT} onChange={pickFile} aria-label="Bill photo or PDF" />
         {preview ? <img src={preview} alt="Selected bill" /> : file ? <FileText size={28} aria-hidden="true" /> : <Upload size={28} aria-hidden="true" />}
@@ -206,7 +202,7 @@ function BillViewer({ expense, onClose }) {
         <div className="ex-viewer-head">
           <div>
             <div style={{ fontWeight: 600, color: TP.navy }}>{expense.description}</div>
-            <div className="ex-meta">{fmtMoney(expense.amount)}{expense.billNumber ? ` · Bill no. ${expense.billNumber}` : ""}{expense.paidTo ? ` · ${expense.paidTo}` : ""}</div>
+            <div className="ex-meta">{fmtMoney(expense.amount)}{expense.paidTo ? ` · ${expense.paidTo}` : ""}</div>
           </div>
           <div style={{ display: "flex", gap: "6px" }}>
             {url && <a className="lc-btn ex-bill-btn" href={url} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Open</a>}
@@ -256,8 +252,7 @@ export function ExpenseList({ title, expenses, onRemove }) {
                 <td>
                   {e.billPath
                     ? <button type="button" className="lc-btn ex-bill-btn" onClick={() => setViewing(e)}><FileText size={14} aria-hidden="true" /> View bill</button>
-                    : <span className="ex-meta">{e.billNumber ? `#${e.billNumber}` : "—"}</span>}
-                  {e.billPath && e.billNumber && <div className="ex-meta">#{e.billNumber}</div>}
+                    : <span className="ex-meta">—</span>}
                 </td>
                 <td style={{ textAlign: "right" }}><button type="button" className="lc-btn lc-btn-danger" onClick={() => remove(e)}>Remove</button></td>
               </tr>
@@ -283,7 +278,6 @@ const rowToSubmission = (r) => ({
   date: r.expense_date,
   paidTo: r.paid_to || "",
   paymentMethod: r.payment_method || "",
-  billNumber: r.bill_number || "",
   billPath: r.bill_path,
   notes: r.notes || "",
   createdAt: r.created_at,
@@ -341,7 +335,7 @@ export function SubmittedExpenses({ onApproved, showToast }) {
             <div style={{ fontWeight: 600, color: TP.navy }}>{s.description}</div>
             <div style={{ fontWeight: 700, color: TP.navy, whiteSpace: "nowrap" }}>{fmtMoney(s.amount)}</div>
           </div>
-          <div className="ex-meta">{[s.date, s.paidTo, s.paymentMethod, s.billNumber && `Bill #${s.billNumber}`].filter(Boolean).join(" · ")}</div>
+          <div className="ex-meta">{[s.date, s.paidTo, s.paymentMethod].filter(Boolean).join(" · ")}</div>
           <div className="ex-meta">Sent by <strong>{s.submittedBy}</strong> · {s.contact}</div>
           {s.notes && <div className="ex-meta" style={{ fontStyle: "italic" }}>{s.notes}</div>}
           <div style={{ display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
