@@ -130,7 +130,8 @@ async function servePage(request, env) {
   whole.headers.delete("If-None-Match");
   whole.headers.delete("If-Modified-Since");
   const res = withPagePolicy(await env.ASSETS.fetch(whole), { supabaseUrl: env.SUPABASE_URL });
-  if (!STAFF_HOSTS.includes(hostname)) return res;
+  // The expense form (/expense) is for staff too: shared by link, not listed.
+  if (!STAFF_HOSTS.includes(hostname) && !/^\/expenses?\/?$/.test(pathname)) return res;
   const out = new Response(res.body, res);
   out.headers.set("X-Robots-Tag", "noindex, nofollow");
   return out;

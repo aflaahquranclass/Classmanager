@@ -20,6 +20,10 @@ import { ProgramPicker, inProgramSection, classProgram } from "./thilawa/program
 import { hideSplash, LogoLoader } from "./splash.jsx";
 import AuthShell from "./AuthShell.jsx";
 import UnpaidMessage from "./payments/UnpaidMessage.jsx";
+import { ExpenseForm, ExpenseList, SubmittedExpenses, rowToExpense, deleteExpense } from "./payments/ExpenseRecord.jsx";
+// admin.aflaahqc.com/expense: a direct link that opens Finance → Expenses &
+// income (the expense record form) once the admin is signed in.
+const OPEN_EXPENSE_FORM = PORTAL === "admin" && /^\/expenses?\/?$/.test(window.location.pathname);
 import { useBackNav, useBackLayer } from "./useBackNav.js";
 import MobileTabBar from "./MobileTabBar.jsx";
 import TeacherDashboard from "./teacher/TeacherDashboard.jsx";
@@ -577,7 +581,7 @@ export default function App() {
   const [loadError, setLoadError] = useState(null);
   const [saveError, setSaveError] = useState(null);
 
-  const [section, setSection] = useState("dashboard"); // dashboard | students | teachers | classes | timetable | finance | data
+  const [section, setSection] = useState(OPEN_EXPENSE_FORM ? "finance" : "dashboard"); // dashboard | students | teachers | classes | timetable | finance | data
   useBackNav(section, setSection, "aqcSection"); // phone Back goes to the previous page
   const [dataMonths, setDataMonths] = useState([]);
   const [dataOverviewLoading, setDataOverviewLoading] = useState(false);
@@ -585,14 +589,11 @@ export default function App() {
   const [confirmDelete, setConfirmDelete] = useState(null); // { month, scope } | null
   const [deletingKey, setDeletingKey] = useState(null); // `${month}:${scope}` while deleting
   const [backupLoadingKey, setBackupLoadingKey] = useState(null); // `${month}:${format}` while preparing
-  const [financeView, setFinanceView] = useState("dashboard"); // dashboard | payments | slips | salaries | ledger | student
+  const [financeView, setFinanceView] = useState(OPEN_EXPENSE_FORM ? "ledger" : "dashboard"); // dashboard | payments | slips | salaries | ledger | student
   const [showUnpaidMessage, setShowUnpaidMessage] = useState(false); // Finance → Message unpaid
   const [finStudentSearch, setFinStudentSearch] = useState("");
   const [finClassSearch, setFinClassSearch] = useState("");
   const [finStudentId, setFinStudentId] = useState("");
-  const [expenseDescInput, setExpenseDescInput] = useState("");
-  const [expenseAmountInput, setExpenseAmountInput] = useState("");
-  const [expenseDateInput, setExpenseDateInput] = useState("");
   const [incomeDescInput, setIncomeDescInput] = useState("");
   const [incomeAmountInput, setIncomeAmountInput] = useState("");
   const [incomeDateInput, setIncomeDateInput] = useState("");
@@ -1174,7 +1175,7 @@ export default function App() {
     try {
       const { data, error } = await supabase.from("class_expenses").select("*").eq("month", key).order("created_at");
       if (error) throw error;
-      setExpensesByMonth((prev) => ({ ...prev, [key]: (data || []).map((r) => ({ id: r.id, description: r.description, amount: r.amount, date: r.expense_date })) }));
+      setExpensesByMonth((prev) => ({ ...prev, [key]: (data || []).map(rowToExpense) }));
     } catch {
       setExpensesByMonth((prev) => ({ ...prev, [key]: [] }));
     }
@@ -1197,22 +1198,16 @@ export default function App() {
     loadMonthOtherIncome(month);
   }, [month, authView]);
 
-  const addExpense = async (key, description, amount, date) => {
-    try {
-      const { data, error } = await supabase.from("class_expenses").insert({ month: key, description, amount, expense_date: date || null }).select().single();
-      if (error) throw error;
-      setExpensesByMonth((prev) => ({ ...prev, [key]: [...(prev[key] || []), { id: data.id, description: data.description, amount: data.amount, date: data.expense_date }] }));
-      setSaveError(null);
-    } catch {
-      setSaveError("Save failed. Your change may not persist.");
-    }
+  // ExpenseForm saves the row (and its bill) itself; this only adds it to the
+  // month it counts in, if that month is already loaded.
+  const expenseSaved = (expense, key) => {
+    setExpensesByMonth((prev) => (prev[key] ? { ...prev, [key]: [...prev[key], expense] } : prev));
   };
-  const removeExpense = async (key, id) => {
+  const removeExpense = async (key, expense) => {
     const previous = expensesByMonth[key] || [];
-    setExpensesByMonth((prev) => ({ ...prev, [key]: previous.filter((e) => e.id !== id) }));
+    setExpensesByMonth((prev) => ({ ...prev, [key]: previous.filter((e) => e.id !== expense.id) }));
     try {
-      const { error } = await supabase.from("class_expenses").delete().eq("id", id);
-      if (error) throw error;
+      await deleteExpense(expense);
     } catch {
       setExpensesByMonth((prev) => ({ ...prev, [key]: previous }));
       setSaveError("Delete failed.");
@@ -6564,52 +6559,9 @@ export default function App() {
                   {role === "admin" && financeView === "ledger" && (
                     <div className="lc-grid-2" style={{ alignItems: "start" }}>
                       <div>
-                        <div className="tp-card" style={{ marginBottom: "14px" }}>
-                          <div style={{ fontSize: "15px", fontWeight: 600, marginBottom: "12px", color: TP.navy }}>Add class expense</div>
-                          <label style={{ fontSize: "12px", color: C.a }}>Description</label>
-                          <input className="lc-input" style={{ marginBottom: "10px" }} value={expenseDescInput} onChange={(e) => setExpenseDescInput(e.target.value)} placeholder="e.g. Printing materials" />
-                          <div className="lc-form-grid">
-                            <div>
-                              <label style={{ fontSize: "12px", color: C.a }}>Amount</label>
-                              <input className="lc-input" type="number" min="0" step="0.01" value={expenseAmountInput} onChange={(e) => setExpenseAmountInput(e.target.value)} placeholder="0.00" />
-                            </div>
-                            <div>
-                              <label style={{ fontSize: "12px", color: C.a }}>Date (optional)</label>
-                              <input className="lc-input" type="date" value={expenseDateInput} onChange={(e) => setExpenseDateInput(e.target.value)} />
-                            </div>
-                          </div>
-                          <button
-                            className="lc-btn lc-btn-primary"
-                            disabled={!expenseDescInput.trim() || !expenseAmountInput}
-                            onClick={() => {
-                              addExpense(month, expenseDescInput.trim(), Number(expenseAmountInput) || 0, expenseDateInput);
-                              setExpenseDescInput(""); setExpenseAmountInput(""); setExpenseDateInput("");
-                              showToast("Expense added");
-                            }}
-                          >
-                            Add expense
-                          </button>
-                        </div>
-                        <div className="tp-card">
-                          <div style={{ fontSize: "15px", fontWeight: 600, marginBottom: "10px", color: TP.navy }}>Expenses — {monthLabel(month)}</div>
-                          {monthExpenses.length === 0 ? (
-                            <div style={{ color: TP.secondaryText, fontSize: "14px" }}>No expenses logged for this month.</div>
-                          ) : (
-                            <div className="tp-table-wrap"><table className="tp-list-table">
-                              <thead><tr><th>Description</th><th>Date</th><th>Amount</th><th></th></tr></thead>
-                              <tbody>
-                                {monthExpenses.map((e) => (
-                                  <tr key={e.id}>
-                                    <td>{e.description}</td>
-                                    <td>{e.date || "—"}</td>
-                                    <td>{fmtMoney(e.amount)}</td>
-                                    <td style={{ textAlign: "right" }}><button className="lc-btn lc-btn-danger" onClick={() => removeExpense(month, e.id)}>Remove</button></td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table></div>
-                          )}
-                        </div>
+                        <SubmittedExpenses onApproved={expenseSaved} showToast={showToast} />
+                        <ExpenseForm month={month} onSaved={expenseSaved} showToast={showToast} />
+                        <ExpenseList title={`Expenses — ${monthLabel(month)}`} expenses={monthExpenses} onRemove={(e) => removeExpense(month, e)} />
                       </div>
 
                       <div>
