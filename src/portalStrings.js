@@ -338,6 +338,8 @@ export const PORTAL_STRINGS = [
   s(FEES, "{n} month unpaid", "{n} މަހުގެ ފީ ނުދައްކާ"),
   s(FEES, "{n} months unpaid", "{n} މަހުގެ ފީ ނުދައްކާ"),
   s(FEES, "All paid up", "ހުރިހާ ފީއެއް ދައްކާފައި"),
+  s(FEES, "No fee", "ފީއެއް ނެތް"),
+  s(FEES, "Fee starts in {month}", "ފީ ފެށޭނީ {month} ގައެވެ."),
   s(FEES, "Payment history", "ފީ ދެއްކި ތާރީޚު"),
   s(FEES, "Month", "މަސް"),
   s(FEES, "Status", "ހާލަތު"),

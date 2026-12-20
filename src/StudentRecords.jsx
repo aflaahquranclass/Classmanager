@@ -32,11 +32,11 @@ export const ATT_STATUS = {
 export const FEES_FROM = "2026-12";
 
 // Months the fee is due: from the joining month (or FEES_FROM, if later)
-// up to this month.
+// up to this month. A fee that starts next month or later has none yet.
 function dueMonths(joinedMonth) {
   const end = currentMonthKey();
   const start = joinedMonth && joinedMonth > FEES_FROM ? joinedMonth : FEES_FROM;
-  let m = start <= end ? start : end;
+  let m = start;
   const out = [];
   while (m <= end && out.length < 240) { out.push(m); m = shiftMonth(m, 1); }
   return out;
@@ -67,7 +67,9 @@ export function financeStats(student, payments) {
     totalPaid: payments.reduce((s, p) => s + (Number(p.amount_paid) || 0), 0),
     outstanding: months.reduce((s, m) => s + m.due, 0),
     unpaidCount: months.filter((m) => !m.paid).length,
-    thisMonth: months[0],
+    thisMonth: months.find((m) => m.month === currentMonthKey()),
+    // The month the fee starts, when that is still ahead (new students).
+    startsLater: student.joined_month && student.joined_month > currentMonthKey() ? student.joined_month : null,
   };
 }
 
@@ -397,7 +399,9 @@ export function StudentFinance({ student, records, demo = false }) {
       {payMonth !== null && <PayNow student={student} f={f} slips={slips} initialMonth={payMonth} demo={demo} onClose={() => setPayMonth(null)} onSubmitted={submitted} />}
       <div className="sr-tiles">
         <Tile label={t("Monthly fee")} value={fmtMoney(f.fee)} tone="grad" />
-        <Tile label={`${monthLabel(currentMonthKey())}`} value={f.thisMonth?.paid ? t("Paid") : latestSlip[f.thisMonth?.month]?.status === "pending" ? t("Checking") : t("Not paid")} sub={f.thisMonth?.paid && f.thisMonth.paidDate ? t("on {date}", { date: fmtDate(f.thisMonth.paidDate) }) : t("this month")} tone={f.thisMonth?.paid ? "green" : latestSlip[f.thisMonth?.month]?.status === "pending" ? "amber" : "red"} />
+        {f.startsLater && !f.thisMonth ? (
+          <Tile label={`${monthLabel(currentMonthKey())}`} value={t("No fee")} sub={t("Fee starts in {month}", { month: monthLabel(f.startsLater) })} tone="green" />
+        ) : <Tile label={`${monthLabel(currentMonthKey())}`} value={f.thisMonth?.paid ? t("Paid") : latestSlip[f.thisMonth?.month]?.status === "pending" ? t("Checking") : t("Not paid")} sub={f.thisMonth?.paid && f.thisMonth.paidDate ? t("on {date}", { date: fmtDate(f.thisMonth.paidDate) }) : t("this month")} tone={f.thisMonth?.paid ? "green" : latestSlip[f.thisMonth?.month]?.status === "pending" ? "amber" : "red"} />}
         <Tile label={t("Total paid")} value={fmtMoney(f.totalPaid)} tone="blue" />
         <Tile label={t("Outstanding")} value={fmtMoney(f.outstanding)} sub={f.unpaidCount ? t(f.unpaidCount > 1 ? "{n} months unpaid" : "{n} month unpaid", { n: f.unpaidCount }) : t("All paid up")} tone={f.outstanding ? "red" : "green"} />
       </div>
@@ -408,6 +412,9 @@ export function StudentFinance({ student, records, demo = false }) {
           <table className="sr-table">
             <thead><tr><th>{t("Month")}</th><th>{t("Status")}</th><th>{t("Amount")}</th><th>{t("Paid on")}</th></tr></thead>
             <tbody>
+              {f.months.length === 0 && (
+                <tr><td colSpan={4} className="sr-muted">{f.startsLater ? t("Fee starts in {month}", { month: monthLabel(f.startsLater) }) : "—"}</td></tr>
+              )}
               {f.months.map((m) => {
                 const slip = latestSlip[m.month];
                 return (
