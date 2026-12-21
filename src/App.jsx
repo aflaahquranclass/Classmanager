@@ -22,6 +22,7 @@ import AuthShell from "./AuthShell.jsx";
 import UnpaidMessage from "./payments/UnpaidMessage.jsx";
 import { CLASS_MODES, DEFAULT_MODE, modeOf, normalMode, studentMode } from "./classModes.js";
 import { ModeBadge, ModeSwitch } from "./ModeBadge.jsx";
+import Partnership from "./payments/Partnership.jsx";
 import { ExpenseForm, ExpenseList, SubmittedExpenses, rowToExpense, deleteExpense } from "./payments/ExpenseRecord.jsx";
 // admin.aflaahqc.com/expense: a direct link that opens Finance → Expenses &
 // income (the expense record form) once the admin is signed in.
@@ -599,6 +600,8 @@ export default function App() {
   });
   const setFinanceMode = (m) => {
     setFinanceModeState(m);
+    // The Partnership view is for the physical classes only.
+    if (m !== "physical") setFinanceView((v) => (v === "partnership" ? "dashboard" : v));
     try { localStorage.setItem("financeMode", m); } catch { /* private mode */ }
   };
   const [showUnpaidMessage, setShowUnpaidMessage] = useState(false); // Finance → Message unpaid
@@ -6239,6 +6242,9 @@ export default function App() {
                       <button type="button" aria-pressed={financeView === "salaries"} className={`tp-segment-btn ${financeView === "salaries" ? "tp-segment-btn-active" : ""}`} onClick={() => setFinanceView("salaries")}>Salaries</button>
                       <button type="button" aria-pressed={financeView === "ledger"} className={`tp-segment-btn ${financeView === "ledger" ? "tp-segment-btn-active" : ""}`} onClick={() => setFinanceView("ledger")}>Expenses & income</button>
                       <button type="button" aria-pressed={financeView === "student"} className={`tp-segment-btn ${financeView === "student" ? "tp-segment-btn-active" : ""}`} onClick={() => setFinanceView("student")}>Student search</button>
+                      {financeMode === "physical" && (
+                        <button type="button" aria-pressed={financeView === "partnership"} className={`tp-segment-btn ${financeView === "partnership" ? "tp-segment-btn-active" : ""}`} onClick={() => setFinanceView("partnership")}>Partnership</button>
+                      )}
                     </div>
                   )}
 
@@ -6667,6 +6673,18 @@ export default function App() {
                       </div>
                     </div>
                   )}
+
+                  {role === "admin" && financeView === "partnership" && financeMode === "physical" && (() => {
+                    const estPayouts = salaryByTeacher.reduce((sum, r) => sum + r.estimated, 0) + salaryExtras;
+                    return (
+                      <Partnership
+                        month={month}
+                        showToast={showToast}
+                        result={{ fees: totals.received, otherIncome: totalOtherIncomeThisMonth, salaries: totalPayouts, expenses: totalExpensesThisMonth, profit: centerProfit }}
+                        estimated={{ profit: totals.expected + totalOtherIncomeThisMonth - estPayouts - totalExpensesThisMonth }}
+                      />
+                    );
+                  })()}
 
                   {role === "admin" && financeView === "slips" && (
                     <AdminPaymentSlips students={students} belongs={inFinanceMode} modeName={modeOf(financeMode).en} showToast={showToast} onPaid={markSlipPaid} onCountChange={reloadPendingSlips} />
