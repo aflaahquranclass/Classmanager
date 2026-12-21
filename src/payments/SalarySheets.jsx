@@ -27,7 +27,7 @@ const sameForm = (a, b) => formKey(a) === formKey(b);
 
 const canShareFiles = () => typeof navigator !== "undefined" && !!navigator.canShare && navigator.canShare({ files: [new File([""], "x.png", { type: "image/png" })] });
 
-function TeacherSalaryCard({ teacher, students, payments, classes, month, saved, onSave }) {
+function TeacherSalaryCard({ teacher, students, payments, classes, month, modeName, saved, onSave }) {
   const [form, setForm] = useState(() => toForm(saved));
   const [status, setStatus] = useState("");
   useEffect(() => { setForm(toForm(saved)); setStatus(""); }, [saved, month]);
@@ -41,7 +41,8 @@ function TeacherSalaryCard({ teacher, students, payments, classes, month, saved,
     const bonuses = f.bonuses.filter((_, j) => j !== i);
     return { ...f, bonuses: bonuses.length ? bonuses : [EMPTY_BONUS] };
   });
-  const args = { teacherName: teacher.name, monthText: monthLabel(month), sheet };
+  // The sheet says which part it is for (a teacher in both gets one of each).
+  const args = { teacherName: teacher.name, monthText: modeName ? `${monthLabel(month)} · ${modeName} classes` : monthLabel(month), sheet };
 
   const save = async () => {
     setStatus("Saving…");
@@ -124,7 +125,8 @@ function TeacherSalaryCard({ teacher, students, payments, classes, month, saved,
   );
 }
 
-export function SalarySheets({ teachers, students, payments, classes, month, adjustments, onSave }) {
+// modeName: "Online" or "Physical" — the part of the classes the sheets are for.
+export function SalarySheets({ teachers, students, payments, classes, month, modeName, adjustments, onSave }) {
   if (teachers.length === 0) return null;
   return (
     <>
@@ -145,10 +147,10 @@ export function SalarySheets({ teachers, students, payments, classes, month, adj
         .tp-salary-actions .tp-btn-outline, .tp-salary-actions .tp-btn-gradient { height: 40px; min-height: 40px; }
         @media (max-width: 520px) { .tp-salary-form { grid-template-columns: 1fr; } }
       `}</style>
-      <div style={{ fontSize: "15px", fontWeight: 600, color: TP.navy, margin: "4px 0 10px" }}>Salary sheets — {monthLabel(month)}</div>
+      <div style={{ fontSize: "15px", fontWeight: 600, color: TP.navy, margin: "4px 0 10px" }}>{modeName ? `${modeName} salary sheets` : "Salary sheets"} — {monthLabel(month)}</div>
       <div className="tp-salary-grid">
         {teachers.map((t) => (
-          <TeacherSalaryCard key={t.id} teacher={t} students={students} payments={payments} classes={classes} month={month} saved={adjustments[t.id]} onSave={onSave} />
+          <TeacherSalaryCard key={t.id} teacher={t} students={students} payments={payments} classes={classes} month={month} modeName={modeName} saved={adjustments[t.id]} onSave={onSave} />
         ))}
       </div>
     </>

@@ -20,6 +20,8 @@ import { ProgramPicker, inProgramSection, classProgram } from "./thilawa/program
 import { hideSplash, LogoLoader } from "./splash.jsx";
 import AuthShell from "./AuthShell.jsx";
 import UnpaidMessage from "./payments/UnpaidMessage.jsx";
+import { CLASS_MODES, DEFAULT_MODE, modeOf, normalMode, studentMode } from "./classModes.js";
+import { ModeBadge, ModeSwitch } from "./ModeBadge.jsx";
 import { ExpenseForm, ExpenseList, SubmittedExpenses, rowToExpense, deleteExpense } from "./payments/ExpenseRecord.jsx";
 // admin.aflaahqc.com/expense: a direct link that opens Finance → Expenses &
 // income (the expense record form) once the admin is signed in.
@@ -590,6 +592,15 @@ export default function App() {
   const [deletingKey, setDeletingKey] = useState(null); // `${month}:${scope}` while deleting
   const [backupLoadingKey, setBackupLoadingKey] = useState(null); // `${month}:${format}` while preparing
   const [financeView, setFinanceView] = useState(OPEN_EXPENSE_FORM ? "ledger" : "dashboard"); // dashboard | payments | slips | salaries | ledger | student
+  // Which part's money Finance (and the dashboard's money cards) shows:
+  // online or physical. They are kept apart (classModes.js); remembered on this device.
+  const [financeMode, setFinanceModeState] = useState(() => {
+    try { return normalMode(localStorage.getItem("financeMode")); } catch { return DEFAULT_MODE; }
+  });
+  const setFinanceMode = (m) => {
+    setFinanceModeState(m);
+    try { localStorage.setItem("financeMode", m); } catch { /* private mode */ }
+  };
   const [showUnpaidMessage, setShowUnpaidMessage] = useState(false); // Finance → Message unpaid
   const [finStudentSearch, setFinStudentSearch] = useState("");
   const [finClassSearch, setFinClassSearch] = useState("");
@@ -821,10 +832,12 @@ export default function App() {
   const CLASS_TO_DB = (c) => ({
     name: c.name, code: c.code || null, teacher_id: c.teacherId || null, days: c.days || [],
     start_time: c.startTime || null, end_time: c.endTime || null, program: c.program || null,
+    mode: normalMode(c.mode),
   });
   const CLASS_FROM_DB = (r) => ({
     id: r.id, name: r.name, code: r.code || "", teacherId: r.teacher_id, days: r.days || [],
     startTime: r.start_time || "", endTime: r.end_time || "", program: r.program || null,
+    mode: normalMode(r.mode),
   });
   const HOLIDAY_TO_DB = (h) => ({ label: h.label, start_date: h.startDate, end_date: h.endDate });
   const HOLIDAY_FROM_DB = (r) => ({ id: r.id, label: r.label, startDate: r.start_date, endDate: r.end_date });
@@ -981,6 +994,7 @@ export default function App() {
   const [cStartTime, setCStartTime] = useState("");
   const [cEndTime, setCEndTime] = useState("");
   const [cProgram, setCProgram] = useState(""); // "" = automatic (from the name), "hifz" or "thilawa"
+  const [cMode, setCMode] = useState(DEFAULT_MODE); // online | physical (classModes.js)
   const [classFormError, setClassFormError] = useState("");
 
   // Holiday / term-break form
@@ -1074,6 +1088,7 @@ export default function App() {
           id, left: true, name: r.student_name || "Removed student", studentCode: r.student_code || "",
           teacherId: r.teacher_id, sharePercent: Number(r.teacher_share_percent) || 0,
           classId: r.class_id, className: r.class_name, fee: Number(r.fee) || Number(r.amount_paid) || 0,
+          classMode: r.class_mode || null,
         });
       });
       setPaymentsByMonth((prev) => ({ ...prev, [key]: map }));
@@ -1186,7 +1201,7 @@ export default function App() {
     try {
       const { data, error } = await supabase.from("other_income").select("*").eq("month", key).order("created_at");
       if (error) throw error;
-      setOtherIncomeByMonth((prev) => ({ ...prev, [key]: (data || []).map((r) => ({ id: r.id, description: r.description, amount: r.amount, date: r.income_date })) }));
+      setOtherIncomeByMonth((prev) => ({ ...prev, [key]: (data || []).map((r) => ({ id: r.id, description: r.description, amount: r.amount, date: r.income_date, mode: normalMode(r.mode) })) }));
     } catch {
       setOtherIncomeByMonth((prev) => ({ ...prev, [key]: [] }));
     }
@@ -1216,9 +1231,9 @@ export default function App() {
 
   const addOtherIncome = async (key, description, amount, date) => {
     try {
-      const { data, error } = await supabase.from("other_income").insert({ month: key, description, amount, income_date: date || null }).select().single();
+      const { data, error } = await supabase.from("other_income").insert({ month: key, description, amount, income_date: date || null, mode: financeMode }).select().single();
       if (error) throw error;
-      setOtherIncomeByMonth((prev) => ({ ...prev, [key]: [...(prev[key] || []), { id: data.id, description: data.description, amount: data.amount, date: data.income_date }] }));
+      setOtherIncomeByMonth((prev) => ({ ...prev, [key]: [...(prev[key] || []), { id: data.id, description: data.description, amount: data.amount, date: data.income_date, mode: normalMode(data.mode) }] }));
       setSaveError(null);
     } catch {
       setSaveError("Save failed. Your change may not persist.");
@@ -1230,7 +1245,7 @@ export default function App() {
   const registrationAccepted = async (row, key) => {
     if (row) setStudents((prev) => (prev.some((x) => x.id === row.id) ? prev : [...prev, STUDENT_FROM_DB(row)]));
     const { data } = await supabase.from("other_income").select("*").eq("month", key).order("created_at");
-    if (data) setOtherIncomeByMonth((prev) => ({ ...prev, [key]: data.map((r) => ({ id: r.id, description: r.description, amount: r.amount, date: r.income_date })) }));
+    if (data) setOtherIncomeByMonth((prev) => ({ ...prev, [key]: data.map((r) => ({ id: r.id, description: r.description, amount: r.amount, date: r.income_date, mode: normalMode(r.mode) })) }));
   };
   const removeOtherIncome = async (key, id) => {
     const previous = otherIncomeByMonth[key] || [];
@@ -1946,7 +1961,7 @@ export default function App() {
 
   // ---- Classes ----
   const resetClassForm = () => {
-    setCName(""); setCCode(""); setCTeacherId(""); setCDays([]); setCStartTime(""); setCEndTime(""); setCProgram("");
+    setCName(""); setCCode(""); setCTeacherId(""); setCDays([]); setCStartTime(""); setCEndTime(""); setCProgram(""); setCMode(financeMode);
     setClassFormError(""); setShowClassForm(false); setEditingClassId(null);
   };
 
@@ -1999,7 +2014,7 @@ export default function App() {
       return;
     }
     setClassFormError("");
-    const payload = { name, code: cCode.trim() || null, teacherId: cTeacherId || null, days, startTime: cStartTime || "", endTime: cEndTime || "", program: cProgram || null };
+    const payload = { name, code: cCode.trim() || null, teacherId: cTeacherId || null, days, startTime: cStartTime || "", endTime: cEndTime || "", program: cProgram || null, mode: cMode };
     if (editingClassId) {
       saveClasses(classes.map((c) => (c.id === editingClassId ? { ...c, ...payload } : c)));
       const schedule = days.length > 0 && cStartTime && cEndTime ? { days, startTime: cStartTime, endTime: cEndTime } : null;
@@ -2020,7 +2035,7 @@ export default function App() {
   const startEditClass = (c) => {
     setEditingClassId(c.id);
     setCName(c.name); setCCode(c.code || ""); setCTeacherId(c.teacherId || "");
-    setCDays(c.days || []); setCStartTime(c.startTime || ""); setCEndTime(c.endTime || ""); setCProgram(c.program || "");
+    setCDays(c.days || []); setCStartTime(c.startTime || ""); setCEndTime(c.endTime || ""); setCProgram(c.program || ""); setCMode(normalMode(c.mode));
     setClassFormError("");
     setShowClassForm(true);
   };
@@ -2285,14 +2300,18 @@ export default function App() {
   const teacherName = (id) => teachers.find((t) => t.id === id)?.name || "Unassigned";
 
   // ---- Finance derived ----
+  // Finance counts one part at a time, online or physical (financeMode): a
+  // student belongs to the part of their class.
+  const classById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
+  const inFinanceMode = useCallback((s) => studentMode(s, classById) === financeMode, [classById, financeMode]);
   const activeStudents = useMemo(
-    () => students.filter((s) => isEnrolledInMonth(s, month)),
-    [students, month]
+    () => students.filter((s) => isEnrolledInMonth(s, month) && inFinanceMode(s)),
+    [students, month, inFinanceMode]
   );
 
   // Finance totals and salaries also count students who paid this month and
   // were removed later.
-  const leftStudents = useMemo(() => leftStudentsByMonth[month] || [], [leftStudentsByMonth, month]);
+  const leftStudents = useMemo(() => (leftStudentsByMonth[month] || []).filter(inFinanceMode), [leftStudentsByMonth, month, inFinanceMode]);
   const financeStudents = useMemo(() => [...activeStudents, ...leftStudents], [activeStudents, leftStudents]);
 
   const totals = useMemo(() => {
@@ -2328,7 +2347,7 @@ export default function App() {
   const monthlyPerformance = useMemo(() => {
     return dashboardMonthKeys.map((key) => {
       const monthMap = paymentsByMonth[key] || {};
-      const active = [...students.filter((s) => isEnrolledInMonth(s, key)), ...(leftStudentsByMonth[key] || [])];
+      const active = [...students, ...(leftStudentsByMonth[key] || [])].filter((s) => (s.left || isEnrolledInMonth(s, key)) && inFinanceMode(s));
       let expected = 0, received = 0;
       active.forEach((s) => {
         expected += s.fee;
@@ -2337,10 +2356,19 @@ export default function App() {
       });
       return { key, expected, received, pending: Math.max(0, expected - received) };
     });
-  }, [dashboardMonthKeys, paymentsByMonth, students, leftStudentsByMonth]);
+  }, [dashboardMonthKeys, paymentsByMonth, students, leftStudentsByMonth, inFinanceMode]);
+
+  // The teachers in this part: those with a class or a counted student in it.
+  const financeTeachers = useMemo(() => {
+    const ids = new Set([
+      ...classes.filter((c) => c.mode === financeMode).map((c) => c.teacherId),
+      ...financeStudents.map((s) => s.teacherId),
+    ]);
+    return teachers.filter((t) => ids.has(t.id));
+  }, [teachers, classes, financeStudents, financeMode]);
 
   const salaryByTeacher = useMemo(() => {
-    const rows = teachers.map((t) => ({ teacherId: t.id, name: t.name, collected: 0, payout: 0, studentCount: 0, activeCount: 0, expected: 0, estimated: 0 }));
+    const rows = financeTeachers.map((t) => ({ teacherId: t.id, name: t.name, collected: 0, payout: 0, studentCount: 0, activeCount: 0, expected: 0, estimated: 0 }));
     const byId = Object.fromEntries(rows.map((r) => [r.teacherId, r]));
     financeStudents.forEach((s) => {
       // Estimate: every active student's monthly fee, whether or not it has been paid yet.
@@ -2360,17 +2388,17 @@ export default function App() {
       byId[s.teacherId].studentCount += 1;
     });
     return rows;
-  }, [teachers, financeStudents, monthData]);
+  }, [financeTeachers, financeStudents, monthData]);
 
   // Admin's salary adjustments and bonuses for the month (Salaries → Salary sheets).
-  const [salaryAdjustments, saveSalaryAdjustment] = useSalaryAdjustments(month, authView === "app" && role === "admin");
+  const [salaryAdjustments, saveSalaryAdjustment] = useSalaryAdjustments(month, authView === "app" && role === "admin", financeMode);
   const salaryExtras = salaryExtrasTotal(salaryAdjustments);
   const totalPayouts = useMemo(
     () => salaryByTeacher.reduce((sum, r) => sum + r.payout, 0) + salaryExtras,
     [salaryByTeacher, salaryExtras]
   );
-  const monthExpenses = expensesByMonth[month] || [];
-  const monthOtherIncome = otherIncomeByMonth[month] || [];
+  const monthExpenses = (expensesByMonth[month] || []).filter((e) => normalMode(e.mode) === financeMode);
+  const monthOtherIncome = (otherIncomeByMonth[month] || []).filter((e) => normalMode(e.mode) === financeMode);
   const totalExpensesThisMonth = monthExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   const totalOtherIncomeThisMonth = monthOtherIncome.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
   const centerProfit = totals.received + totalOtherIncomeThisMonth - totalPayouts - totalExpensesThisMonth;
@@ -4867,7 +4895,7 @@ export default function App() {
                       </div>
                       <div>
                         <div className="lc-stat-value"><CountUp value={totals.received} formatter={fmtMoney} /></div>
-                        <div className="lc-stat-label">Revenue received — {monthLabel(month)}</div>
+                        <div className="lc-stat-label">{modeOf(financeMode).en} revenue received — {monthLabel(month)}</div>
                       </div>
                     </div>
                   </div>
@@ -4909,8 +4937,11 @@ export default function App() {
                   <div className="tp-card" style={{ marginBottom: "18px" }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "14px" }}>
                       <div style={{ fontSize: "15px", fontWeight: 600, color: TP.navy }}>This month — {monthLabel(month)}</div>
-                      <div style={{ fontSize: "12px", color: TP.secondaryText, fontWeight: 600 }}>
-                        {totals.expected > 0 ? Math.round((totals.received / totals.expected) * 100) : 0}% collected
+                      <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+                        <ModeSwitch value={financeMode} onChange={setFinanceMode} label="Online or physical finance" />
+                        <div style={{ fontSize: "12px", color: TP.secondaryText, fontWeight: 600 }}>
+                          {totals.expected > 0 ? Math.round((totals.received / totals.expected) * 100) : 0}% collected
+                        </div>
                       </div>
                     </div>
                     <div className="lc-progress-track" style={{ marginBottom: "16px" }}>
@@ -4937,7 +4968,7 @@ export default function App() {
 
                   <div className="tp-card" style={{ marginBottom: "18px" }}>
                     <div style={{ fontSize: "15px", fontWeight: 600, color: TP.navy, marginBottom: "12px" }}>
-                      Monthly performance — from {monthLabel(FINANCE_START_MONTH)}
+                      {modeOf(financeMode).en} monthly performance — from {monthLabel(FINANCE_START_MONTH)}
                     </div>
                     <div className="tp-table-wrap"><table className="tp-list-table">
                       <thead><tr><th>Month</th><th>Expected</th><th>Received</th><th>Pending</th><th>Collected</th></tr></thead>
@@ -4960,7 +4991,7 @@ export default function App() {
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         {pendingStudents.length > 0 && <AlertTriangle size={17} color={C.b} aria-hidden="true" />}
                         <div style={{ fontSize: "15px", fontWeight: 600, color: TP.navy }}>
-                          Overdue fees — {monthLabel(month)}
+                          {modeOf(financeMode).en} overdue fees — {monthLabel(month)}
                           {pendingStudents.length > 0 && (
                             <span style={{ marginLeft: "8px", fontSize: "12px", fontWeight: 700, color: C.b, background: C.h, borderRadius: "999px", padding: "2px 9px" }}>
                               {pendingStudents.length}
@@ -5298,6 +5329,21 @@ export default function App() {
                           </div>
 
                           <div style={{ marginBottom: "12px" }}>
+                            <label style={{ fontSize: "12px", color: C.a, display: "block", marginBottom: "6px" }}>Online or physical</label>
+                            <div role="radiogroup" aria-label="Online or physical" style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                              {CLASS_MODES.map((m) => (
+                                <button key={m.key} type="button" role="radio" aria-checked={cMode === m.key}
+                                  className={`lc-subtab ${cMode === m.key ? "lc-subtab-active" : ""}`} onClick={() => setCMode(m.key)} style={{ font: "inherit" }}>
+                                  {m.en}
+                                </button>
+                              ))}
+                            </div>
+                            <div style={{ fontSize: "12px", color: C.a, marginTop: "6px" }}>
+                              Its students' fees, registration fees and teacher salary count in {modeOf(cMode).en} Finance.
+                            </div>
+                          </div>
+
+                          <div style={{ marginBottom: "12px" }}>
                             <label style={{ fontSize: "12px", color: C.a, display: "block", marginBottom: "6px" }}>Hifz or Thilawa</label>
                             <div role="radiogroup" aria-label="Hifz or Thilawa" style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                               {[["", "Automatic"], ["hifz", "Hifz"], ["thilawa", "Thilawa"]].map(([value, label]) => (
@@ -5408,6 +5454,7 @@ export default function App() {
                                     <ChevronRight size={18} className={`tp-accordion-chevron ${isOpen ? "tp-accordion-chevron-open" : ""}`} aria-hidden="true" />
                                     {c.code && <span className="tp-code-badge" style={{ background: badge.bg, color: badge.color }}>{c.code}</span>}
                                     <span className="tp-accordion-title">{c.name}</span>
+                                    <ModeBadge mode={c.mode} />
                                     {classProgram(c.name, c.program) && <span className="tp-count-badge" title={c.program ? "Set by the admin" : "From the class name"}>{classProgram(c.name, c.program) === "hifz" ? "Hifz" : "Thilawa"}</span>}
                                     <span className="tp-count-badge">{classStudents.length} student{classStudents.length === 1 ? "" : "s"}</span>
                                     {(() => {
@@ -6153,6 +6200,7 @@ export default function App() {
                       <h1 className="tp-title">Finance</h1>
                     </div>
                     <div className="tp-actions">
+                      {role === "admin" && <ModeSwitch value={financeMode} onChange={setFinanceMode} label="Online or physical finance" />}
                       <button type="button" className="tp-btn-outline" style={{ width: "44px", padding: 0, justifyContent: "center", opacity: month <= FINANCE_START_MONTH ? 0.4 : 1 }} disabled={month <= FINANCE_START_MONTH} onClick={() => setMonth((m) => (m > FINANCE_START_MONTH ? shiftMonth(m, -1) : m))} aria-label="Previous month">‹</button>
                       <span className="tp-chip" style={{ minWidth: "140px", justifyContent: "center" }}>{monthLabel(month)}</span>
                       <button type="button" className="tp-btn-outline" style={{ width: "44px", padding: 0, justifyContent: "center" }} onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label="Next month">›</button>
@@ -6176,6 +6224,11 @@ export default function App() {
                     />
                   )}
 
+                  {role === "admin" && (
+                    <div className="tp-subtext" style={{ marginBottom: "12px" }}>
+                      Showing <strong>{modeOf(financeMode).en}</strong> classes only: their fees, registration fees, other income, expenses and teacher salaries. {financeMode === "physical" ? "Physical classes are a partnership, so their money is kept apart from online." : "Physical classes have their own finance — switch above."}
+                    </div>
+                  )}
                   {role === "admin" && (
                     <div className="tp-segment" role="group" aria-label="Finance view">
                       <button type="button" aria-pressed={financeView === "dashboard"} className={`tp-segment-btn ${financeView === "dashboard" ? "tp-segment-btn-active" : ""}`} onClick={() => setFinanceView("dashboard")}>Dashboard</button>
@@ -6495,8 +6548,8 @@ export default function App() {
                   {role === "admin" && financeView === "salaries" && (
                     <>
                       <div className="tp-card" style={{ marginBottom: "14px" }}>
-                        {teachers.length === 0 ? (
-                          <div style={{ color: TP.secondaryText, fontSize: "14px" }}>No teachers yet. Add one in the Teachers section, then assign students to them.</div>
+                        {financeTeachers.length === 0 ? (
+                          <div style={{ color: TP.secondaryText, fontSize: "14px" }}>No teachers with {modeOf(financeMode).en.toLowerCase()} classes yet. Set a class to {modeOf(financeMode).en} under Classes → Edit.</div>
                         ) : (
                           <div className="tp-table-wrap"><table className="tp-list-table">
                             <thead><tr><th>Teacher</th><th>Active students</th><th>Monthly fees</th><th>Estimated salary</th><th>Paid students</th><th>Fee collected</th><th>Salary on paid fees</th></tr></thead>
@@ -6529,10 +6582,10 @@ export default function App() {
                         </div>
                       </div>
 
-                      <SalarySheets teachers={teachers} students={financeStudents} payments={monthData} classes={classes} month={month} adjustments={salaryAdjustments} onSave={saveSalaryAdjustment} />
+                      <SalarySheets teachers={financeTeachers} students={financeStudents} payments={monthData} classes={classes} month={month} modeName={modeOf(financeMode).en} adjustments={salaryAdjustments} onSave={saveSalaryAdjustment} />
 
                       <div className="tp-card">
-                        <div style={{ fontSize: "15px", fontWeight: 600, marginBottom: "10px", color: TP.navy }}>Profit summary — {monthLabel(month)}</div>
+                        <div style={{ fontSize: "15px", fontWeight: 600, marginBottom: "10px", color: TP.navy }}>{modeOf(financeMode).en} profit summary — {monthLabel(month)}</div>
                         {(() => {
                           const estPayouts = salaryByTeacher.reduce((sum, r) => sum + r.estimated, 0) + salaryExtras;
                           const estCenterProfit = totals.expected + totalOtherIncomeThisMonth - estPayouts - totalExpensesThisMonth;
@@ -6560,13 +6613,13 @@ export default function App() {
                     <div className="lc-grid-2" style={{ alignItems: "start" }}>
                       <div>
                         <SubmittedExpenses onApproved={expenseSaved} showToast={showToast} />
-                        <ExpenseForm month={month} onSaved={expenseSaved} showToast={showToast} />
-                        <ExpenseList title={`Expenses — ${monthLabel(month)}`} expenses={monthExpenses} onRemove={(e) => removeExpense(month, e)} />
+                        <ExpenseForm month={month} mode={financeMode} onSaved={expenseSaved} showToast={showToast} />
+                        <ExpenseList title={`${modeOf(financeMode).en} expenses — ${monthLabel(month)}`} expenses={monthExpenses} onRemove={(e) => removeExpense(month, e)} />
                       </div>
 
                       <div>
                         <div className="tp-card" style={{ marginBottom: "14px" }}>
-                          <div style={{ fontSize: "15px", fontWeight: 600, marginBottom: "12px", color: TP.navy }}>Add other income</div>
+                          <div style={{ fontSize: "15px", fontWeight: 600, marginBottom: "12px", color: TP.navy }}>Add other income <ModeBadge mode={financeMode} always style={{ marginLeft: "6px" }} /></div>
                           <label style={{ fontSize: "12px", color: C.a }}>Description</label>
                           <input className="lc-input" style={{ marginBottom: "10px" }} value={incomeDescInput} onChange={(e) => setIncomeDescInput(e.target.value)} placeholder="e.g. Student registration fee — Ahmed" />
                           <div className="lc-form-grid">
@@ -6592,7 +6645,7 @@ export default function App() {
                           </button>
                         </div>
                         <div className="tp-card">
-                          <div style={{ fontSize: "15px", fontWeight: 600, marginBottom: "10px", color: TP.navy }}>Other income — {monthLabel(month)}</div>
+                          <div style={{ fontSize: "15px", fontWeight: 600, marginBottom: "10px", color: TP.navy }}>{modeOf(financeMode).en} other income — {monthLabel(month)}</div>
                           {monthOtherIncome.length === 0 ? (
                             <div style={{ color: TP.secondaryText, fontSize: "14px" }}>No other income logged for this month.</div>
                           ) : (
@@ -6616,7 +6669,7 @@ export default function App() {
                   )}
 
                   {role === "admin" && financeView === "slips" && (
-                    <AdminPaymentSlips students={students} showToast={showToast} onPaid={markSlipPaid} onCountChange={reloadPendingSlips} />
+                    <AdminPaymentSlips students={students} belongs={inFinanceMode} modeName={modeOf(financeMode).en} showToast={showToast} onPaid={markSlipPaid} onCountChange={reloadPendingSlips} />
                   )}
 
                   {role === "admin" && financeView === "student" && (() => {
@@ -6631,7 +6684,7 @@ export default function App() {
 
                     return (
                       <div className="tp-card">
-                        <div className="tp-subtext">Find a student and mark their payment for {monthLabel(month)}.</div>
+                        <div className="tp-subtext">Find a student and mark their payment for {monthLabel(month)}. Online and physical students are both listed; a fee counts in its own class's finance.</div>
                         <div className="lc-search-wrap" style={{ maxWidth: "420px", marginBottom: "14px" }}>
                           <Search size={16} aria-hidden="true" color={C.a} />
                           <input
@@ -6663,6 +6716,7 @@ export default function App() {
                                     <span className="tp-accordion-title">{s.name} <span style={{ fontSize: "11px", fontWeight: 400, color: TP.secondaryText }}>{s.studentCode}</span></span>
                                     {s.phone && <span style={{ fontSize: "13px", color: TP.secondaryText, whiteSpace: "nowrap" }}>{s.phone}</span>}
                                     <span className="tp-count-badge">{s.className || "No class"}</span>
+                                    <ModeBadge mode={studentMode(s, classById)} always />
                                     {isEnrolledInMonth(s, month) && (
                                       <span className={`lc-badge ${sPaid ? "lc-badge-paid" : "lc-badge-pending"}`} style={{ cursor: "inherit" }}>{sPaid ? "Paid" : "Pending"}</span>
                                     )}
@@ -6684,7 +6738,7 @@ export default function App() {
                           <div className="lc-card">
                             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px", marginBottom: "14px" }}>
                               <div>
-                                <div style={{ fontSize: "18px", fontWeight: 700, color: TP.navy }}>{selected.name}</div>
+                                <div style={{ fontSize: "18px", fontWeight: 700, color: TP.navy, display: "flex", alignItems: "center", gap: "8px" }}>{selected.name} <ModeBadge mode={studentMode(selected, classById)} always /></div>
                                 <div style={{ fontSize: "11px", color: TP.secondaryText, letterSpacing: "0.03em" }}>{selected.studentCode}</div>
                                 <div style={{ fontSize: "13px", color: TP.secondaryText }}>
                                   {selected.className || "No class"} · Monthly fee {fmtMoney(selected.fee)} · Phone {selected.phone || "—"}

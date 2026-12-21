@@ -32,7 +32,10 @@ function notifyStudent(student, title, body) {
   }).catch(() => {});
 }
 
-export function AdminPaymentSlips({ students, showToast, onPaid, onCountChange }) {
+// belongs(student): whether a slip is for the part of the classes Finance
+// shows (online or physical, classModes.js), named modeName; the others are
+// only counted, so the admin knows to switch.
+export function AdminPaymentSlips({ students, belongs, modeName, showToast, onPaid, onCountChange }) {
   const [filter, setFilter] = useState("pending");
   const [slips, setSlips] = useState(null);
   const [urls, setUrls] = useState({});
@@ -111,13 +114,17 @@ export function AdminPaymentSlips({ students, showToast, onPaid, onCountChange }
       </div>
 
       {error && <div className="tp-card ps-error" role="alert">Couldn’t load slips: {error}</div>}
+      {belongs && slips && (() => {
+        const other = slips.filter((slip) => !belongs(byId[slip.student_id])).length;
+        return other > 0 ? <div className="tp-card ps-empty" style={{ padding: "12px 16px" }}>{other} slip{other === 1 ? " is" : "s are"} from students in the other classes — switch from {modeName} at the top of Finance to see {other === 1 ? "it" : "them"}.</div> : null;
+      })()}
       {slips === null && <div className="tp-card">Loading…</div>}
-      {slips && slips.length === 0 && !error && (
+      {slips && slips.filter((slip) => !belongs || belongs(byId[slip.student_id])).length === 0 && !error && (
         <div className="tp-card ps-empty">{filter === "pending" ? "No slips waiting for verification." : "No slips here."}</div>
       )}
 
       <div className="ps-grid">
-        {(slips || []).map((slip) => {
+        {(slips || []).filter((slip) => !belongs || belongs(byId[slip.student_id])).map((slip) => {
           const s = byId[slip.student_id];
           const st = SLIP_STATUS[slip.status];
           const url = urls[slip.file_path];

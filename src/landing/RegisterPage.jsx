@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { CheckCircle2, Send, Upload, Landmark, FileText, ArrowLeft, ArrowRight, CalendarDays, Clock, Lock, Users, GraduationCap, ShieldCheck, ExternalLink, BookOpen, PenLine } from "lucide-react";
+import { CheckCircle2, Send, Upload, Landmark, FileText, ArrowLeft, ArrowRight, CalendarDays, Clock, Lock, Users, GraduationCap, ShieldCheck, ExternalLink, BookOpen, PenLine, Monitor, School } from "lucide-react";
 import { BANK } from "../payments/slips.js";
 import { ICONS, FormHeader } from "./parts.jsx";
 import { CopyButton } from "../workshops/WorkshopPage.jsx";
@@ -10,6 +10,7 @@ import {
   submitRegistration, isFormOpen, registerPathOf, categoryOf, ageGroupOf, formKeyOf, formPath,
   fmtTimeRangeDv, fmtDaysDv, fmtMvrDv,
 } from "../registrations/registrations.js";
+import { CLASS_MODES, modeOf, normalMode } from "../classModes.js";
 
 // Class registration, all in Dhivehi. There is one form for each class and
 // age group, /register/<class>/<school|adults> (e.g. /register/tajweed/school),
@@ -23,7 +24,8 @@ import {
 //
 // A form goes one step at a time: (Hifz: school students or adults; SSC:
 // whether the student can read by looking,) a day
-// and time, the student's details, the class rules to agree to (Hifz only,
+// and time — first online or physical classes, when the class has times in
+// both (classModes.js; their fees and money are kept apart) — the student's details, the class rules to agree to (Hifz only,
 // rulesAgreement), and last the registration fee and its transfer slip. It
 // goes to Admin → Registrations; nothing here is shown publicly.
 const EMPTY = { name: "", nic: "", age: "", grade: "", atollIsland: "", viber: "" };
@@ -35,6 +37,8 @@ const FORM_RULES = RULES.filter((c) => c.key !== "about");
 const RULES_AGREE = "މަތީގައިވާ އަފްލާޙް ޤުރްއާން ކުލާހުގެ އުސޫލުތަކާއި ގަވާއިދުތައް އަޅުގަނޑު ކިޔައި، އެ ގަވާއިދުތަކަށް އަޅުގަނޑު އެއްބަސްވަމެވެ.";
 const GROUP_ICONS = { children: GraduationCap, adults: Users };
 const LEVEL_ICONS = { reads: BookOpen, learning: PenLine };
+const MODE_ICONS = { online: Monitor, physical: School };
+const MODE_SUBS = { online: "ގޭގައި ތިބެގެން އޮންލައިންކޮށް ކިޔަވާ ކުލާސް", physical: "ކުލާހަށް ހާޟިރުވެގެން ކިޔަވާ ކުލާސް" };
 const ERRORS = {
   closed: "މި ގަޑީގެ ރަޖިސްޓްރޭޝަން މިހާރު ބަންދުވެއްޖެ. ފަހަތަށް ގޮސް އެހެން ގަޑިއެއް ޚިޔާރުކުރައްވާ.",
   full: "މި ގަޑީގެ ކުލާސް މިހާރު ފުރިއްޖެ. އެހެން ގަޑިއެއް ޚިޔާރުކުރައްވާ.",
@@ -174,6 +178,7 @@ function RegisterForm({ category, startGroup, navigate }) {
   }, [category, startGroup, cat.oneForm]);
   const [offerings, reloadOfferings] = useOfferings();
   const [offeringId, setOfferingId] = useState("");
+  const [classMode, setClassMode] = useState(""); // online | physical, when the class has both
   // The one form opened at /register/hifz/school starts with the group chosen.
   const [step, setStep] = useState(() => (cat.oneForm && startGroup ? 1 : 0));
   const at = steps[step];
@@ -196,6 +201,13 @@ function RegisterForm({ category, startGroup, navigate }) {
     () => (offerings || []).filter((o) => o.category === category && o.age_group === ageGroup && (!o.reading_level || o.reading_level === level)),
     [offerings, category, ageGroup, level],
   );
+  // Online and physical times: the visitor chooses one part first when there
+  // are times in both, then sees only that part's times.
+  const slotModes = useMemo(() => CLASS_MODES.map((m) => m.key).filter((k) => slots.some((o) => normalMode(o.mode) === k)), [slots]);
+  const askMode = slotModes.length > 1;
+  // A part chosen for another age group or level may have no times here.
+  const pickedMode = slotModes.includes(classMode) ? classMode : "";
+  const shownSlots = askMode ? slots.filter((o) => normalMode(o.mode) === pickedMode) : slots;
   const offering = slots.find((o) => o.id === offeringId) || null;
   const ageError = grp?.ageError;
   const single = groupsOf(category).length === 1; // no age group to show (SSC)
@@ -265,7 +277,7 @@ function RegisterForm({ category, startGroup, navigate }) {
   };
 
   const restart = () => {
-    setForm(EMPTY); setAgreed(false); setLevel(""); setFile(null); setOfferingId(""); setSent(false);
+    setForm(EMPTY); setAgreed(false); setLevel(""); setFile(null); setOfferingId(""); setClassMode(""); setSent(false);
     if (cat.oneForm) setAgeGroup("");
     go(0);
   };
@@ -302,6 +314,7 @@ function RegisterForm({ category, startGroup, navigate }) {
   const picks = [
     cat.oneForm ? step > 0 && grp && { step: 0, text: grp.dv } : { step: -1, text: title, fixed: true },
     levelStep >= 0 && step > levelStep && level && { step: levelStep, text: readingLevelOf(level).dv },
+    step > timeStep && offering && askMode && { step: timeStep, text: modeOf(normalMode(offering.mode)).dv, mode: true },
     step > timeStep && offering && { step: timeStep, text: `${fmtDaysDv(offering.days)} · ${fmtTimeRangeDv(offering.start_time, offering.end_time)}` },
   ].filter(Boolean);
 
@@ -322,7 +335,7 @@ function RegisterForm({ category, startGroup, navigate }) {
         {picks.map((p) => (
           p.fixed
             ? <span key={p.step} className="ld-wz-pick ld-wz-pick-fixed">{p.text}</span>
-            : <button key={p.step} type="button" className="ld-wz-pick" onClick={() => go(p.step)} title="ބަދަލުކުރައްވާ">{p.text}</button>
+            : <button key={`${p.step}${p.mode ? "m" : ""}`} type="button" className="ld-wz-pick" onClick={() => { if (p.mode) setClassMode(""); go(p.step); }} title="ބަދަލުކުރައްވާ">{p.text}</button>
         ))}
       </div>
 
@@ -371,8 +384,27 @@ function RegisterForm({ category, startGroup, navigate }) {
         <>
           {offerings === null && <p className="ld-f-note">ކުލާހުގެ ގަޑިތައް ލޯޑުވަނީ…</p>}
           {offerings && slots.length === 0 && <p className="ld-rv-error">މި ކުލާހަށް މިހާރު ހުޅުވިފައިވާ ގަޑިއެއް ނެތް. ވެއިޓިންގ ލިސްޓަށް ނަން ލިޔުއްވުމަށް އަޅުގަނޑުމެންނާ ގުޅުއްވާ.</p>}
+          {askMode && !pickedMode && (
+            <div className="ld-wz-options">
+              {slotModes.map((k) => {
+                const Icon = MODE_ICONS[k];
+                return (
+                  <button key={k} type="button" className="ld-wz-option" onClick={() => { setClassMode(k); setError(""); }}>
+                    <span className="ld-icon"><Icon size={24} aria-hidden="true" /></span>
+                    <span className="ld-wz-option-text"><b>{modeOf(k).dv}</b><small>{MODE_SUBS[k]}</small></span>
+                    <ArrowRight size={20} aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {askMode && pickedMode && (
+            <div className="ld-wz-picks" style={{ marginBottom: "10px" }}>
+              <button type="button" className="ld-wz-pick" onClick={() => setClassMode("")} title="ބަދަލުކުރައްވާ">{modeOf(pickedMode).dv}</button>
+            </div>
+          )}
           <div className="ld-wz-options">
-            {slots.map((o) => (
+            {shownSlots.map((o) => (
               <button key={o.id} type="button" className={`ld-wz-option ld-wz-slot ${offeringId === o.id ? "on" : ""}`} onClick={() => { setOfferingId(o.id); go(timeStep + 1); }}>
                 <span className="ld-wz-option-text">
                   <b><CalendarDays size={17} aria-hidden="true" />{fmtDaysDv(o.days)}</b>

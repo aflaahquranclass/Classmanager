@@ -43,27 +43,30 @@ const ADJ_FROM_DB = (r) => {
 };
 
 // The month's adjustments and bonuses by teacher id, and a save for one.
-export function useSalaryAdjustments(month, enabled) {
+// mode: online or physical — a teacher in both parts has a sheet in each
+// (classModes.js).
+export function useSalaryAdjustments(month, enabled, mode = "online") {
   const [byMonth, setByMonth] = useState({});
+  const key = `${month}:${mode}`;
   useEffect(() => {
-    if (!enabled || byMonth[month]) return;
-    supabase.from("teacher_salary_adjustments").select("*").eq("month", month).then(({ data, error }) => {
-      setByMonth((prev) => ({ ...prev, [month]: error ? {} : Object.fromEntries((data || []).map((r) => [r.teacher_id, ADJ_FROM_DB(r)])) }));
+    if (!enabled || byMonth[key]) return;
+    supabase.from("teacher_salary_adjustments").select("*").eq("month", month).eq("mode", mode).then(({ data, error }) => {
+      setByMonth((prev) => ({ ...prev, [key]: error ? {} : Object.fromEntries((data || []).map((r) => [r.teacher_id, ADJ_FROM_DB(r)])) }));
     });
-  }, [month, enabled, byMonth]);
+  }, [key, enabled, byMonth]);
   const save = useCallback(async (teacherId, adj) => {
     const bonuses = bonusList(adj);
     const { data, error } = await supabase.from("teacher_salary_adjustments").upsert({
-      teacher_id: teacherId, month,
+      teacher_id: teacherId, month, mode,
       adjustment: Number(adj.adjustment) || 0, adjustment_note: adj.adjustmentNote.trim() || null,
       bonuses, bonus: bonuses.reduce((n, b) => n + b.amount, 0),
       bonus_note: bonuses.map((b) => b.note).filter(Boolean).join(" · ") || null,
       updated_at: new Date().toISOString(),
     }).select().single();
     if (error) throw error;
-    setByMonth((prev) => ({ ...prev, [month]: { ...(prev[month] || {}), [teacherId]: ADJ_FROM_DB(data) } }));
-  }, [month]);
-  return [byMonth[month] || {}, save];
+    setByMonth((prev) => ({ ...prev, [key]: { ...(prev[key] || {}), [teacherId]: ADJ_FROM_DB(data) } }));
+  }, [month, mode, key]);
+  return [byMonth[key] || {}, save];
 }
 
 // Adjustments plus bonuses across all teachers, for the profit summary.

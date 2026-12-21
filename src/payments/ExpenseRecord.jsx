@@ -9,6 +9,8 @@ import { supabase } from "../supabaseClient.js";
 import { TP, fmtMoney } from "../shared.jsx";
 import { maldivesToday } from "../dates.js";
 import { confirmDialog } from "../ConfirmDialog.jsx";
+import { CLASS_MODES, modeOf, normalMode } from "../classModes.js";
+import { ModeBadge } from "../ModeBadge.jsx";
 
 import { BILL_BUCKET, BILL_MAX_BYTES, BILL_ACCEPT, PAYMENT_METHODS } from "./expenses.js";
 export { BILL_BUCKET, BILL_MAX_BYTES, BILL_ACCEPT, PAYMENT_METHODS };
@@ -24,11 +26,13 @@ export const rowToExpense = (r) => ({
   paymentMethod: r.payment_method || "",
   billPath: r.bill_path || "",
   notes: r.notes || "",
+  mode: normalMode(r.mode),
 });
 
 // Uploads the bill (if any), then saves the expense. Removes the file again if
 // the row can't be saved, so no orphan bills are left behind.
-export async function saveExpense(month, form, file) {
+// mode: online or physical, the part of the class it was for (classModes.js).
+export async function saveExpense(month, form, file, mode) {
   let billPath = null;
   if (file) {
     const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
@@ -45,6 +49,7 @@ export async function saveExpense(month, form, file) {
     payment_method: form.paymentMethod || null,
     bill_path: billPath,
     notes: form.notes.trim() || null,
+    mode: normalMode(mode),
   }).select().single();
   if (error) {
     if (billPath) await supabase.storage.from(BILL_BUCKET).remove([billPath]);
@@ -92,7 +97,7 @@ textarea.lc-input { font-family: inherit; }
 .ex-viewer-body iframe { width: 100%; height: 70vh; border: 0; }
 `;
 
-export function ExpenseForm({ month, onSaved, showToast }) {
+export function ExpenseForm({ month, mode, onSaved, showToast }) {
   const [form, setForm] = useState({ ...EMPTY, date: maldivesToday() });
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState("");
@@ -122,7 +127,7 @@ export function ExpenseForm({ month, onSaved, showToast }) {
     setBusy(true); setError("");
     try {
       // The expense counts in the month of its date; with no date, the month on screen.
-      const saved = await saveExpense(dateMonth || month, form, file);
+      const saved = await saveExpense(dateMonth || month, form, file, mode);
       onSaved?.(saved, dateMonth || month);
       setForm({ ...EMPTY, date: form.date, paymentMethod: form.paymentMethod });
       setFile(null); setPreview("");
@@ -138,8 +143,9 @@ export function ExpenseForm({ month, onSaved, showToast }) {
     <form className="tp-card" style={{ marginBottom: "14px" }} onSubmit={submit}>
       <style>{CSS}</style>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "15px", fontWeight: 600, marginBottom: "14px", color: TP.navy }}>
-        <Receipt size={18} aria-hidden="true" /> Expense record
+        <Receipt size={18} aria-hidden="true" /> Expense record <ModeBadge mode={mode} always />
       </div>
+      <div className="ex-meta" style={{ marginBottom: "12px" }}>Saved as a {modeOf(mode).en.toLowerCase()} class expense. Switch Online / Physical at the top of Finance to record the other.</div>
 
       <div className="ex-section">Expense details</div>
       <label className="ex-label" htmlFor="ex-desc">What was it for? <span className="ex-req">*</span></label>
@@ -280,6 +286,7 @@ const rowToSubmission = (r) => ({
   paymentMethod: r.payment_method || "",
   billPath: r.bill_path,
   notes: r.notes || "",
+  mode: normalMode(r.mode),
   createdAt: r.created_at,
 });
 
@@ -288,6 +295,7 @@ export function SubmittedExpenses({ onApproved, showToast }) {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [modes, setModes] = useState({}); // id → the part the admin chose, if changed
 
   const load = async () => {
     const { data, error: err } = await supabase.from("expense_submissions").select("*").eq("status", "pending").order("created_at");
@@ -298,7 +306,7 @@ export function SubmittedExpenses({ onApproved, showToast }) {
 
   const approve = async (s) => {
     setBusyId(s.id); setError("");
-    const { data, error: err } = await supabase.rpc("approve_expense_submission", { p_id: s.id });
+    const { data, error: err } = await supabase.rpc("approve_expense_submission", { p_id: s.id, p_mode: modes[s.id] || s.mode });
     setBusyId(null);
     if (err) { setError(err.message); return; }
     setRows((r) => r.filter((x) => x.id !== s.id));
@@ -337,6 +345,12 @@ export function SubmittedExpenses({ onApproved, showToast }) {
           </div>
           <div className="ex-meta">{[s.date, s.paidTo, s.paymentMethod].filter(Boolean).join(" · ")}</div>
           <div className="ex-meta">Sent by <strong>{s.submittedBy}</strong> · {s.contact}</div>
+          <label className="ex-meta" style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "6px" }}>
+            For
+            <select className="lc-input" style={{ width: "auto", padding: "4px 8px", minHeight: 0, height: "32px" }} value={modes[s.id] || s.mode} onChange={(e) => setModes((m) => ({ ...m, [s.id]: e.target.value }))} aria-label="Online or physical class expense">
+              {CLASS_MODES.map((m) => <option key={m.key} value={m.key}>{m.en} classes</option>)}
+            </select>
+          </label>
           {s.notes && <div className="ex-meta" style={{ fontStyle: "italic" }}>{s.notes}</div>}
           <div style={{ display: "flex", gap: "8px", marginTop: "10px", flexWrap: "wrap" }}>
             <button type="button" className="lc-btn ex-bill-btn" onClick={() => setViewing(s)}><FileText size={14} aria-hidden="true" /> View bill</button>

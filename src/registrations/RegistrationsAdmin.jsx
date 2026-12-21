@@ -30,6 +30,8 @@ import { AdminHifzTest } from "../hifzTest/HifzTestAdmin.jsx";
 import { CATEGORIES, DAYS, FORMS, REG_BUCKET, READING_LEVELS, categoryOf, ageGroupOf, groupsOf, readingLevelOf, formOf, formUrl, fmtTime, fmtTimeRange, fmtDays, fmtMvr } from "./registrations.js";
 import { maldivesMonth } from "../dates.js";
 import { ProgramPicker, programsForCategory } from "../thilawa/programs.jsx";
+import { CLASS_MODES, modeOf, normalMode } from "../classModes.js";
+import { ModeBadge } from "../ModeBadge.jsx";
 
 const SECTIONS = [
   { key: "applications", label: "Applications", icon: Inbox, help: "Registrations sent from the website. Check the payment slip, then accept or reject." },
@@ -102,6 +104,7 @@ export function AdminRegistrations({ showToast, onCountChange, pendingCount = 0,
 function Applications({ showToast, onCountChange, classes, teachers, students, onClassCreated, onAccepted, onEditWelcome }) {
   const [filter, setFilter] = useState("pending");
   const [cat, setCat] = useState("all");
+  const [part, setPart] = useState("all"); // all | online | physical
   const [rows, setRows] = useState(null);
   const [webClasses, setWebClasses] = useState({});
   const [urls, setUrls] = useState({});
@@ -128,7 +131,7 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const inClass = useMemo(() => (rows || []).filter((r) => cat === "all" || r.category === cat), [rows, cat]);
+  const inClass = useMemo(() => (rows || []).filter((r) => (cat === "all" || r.category === cat) && (part === "all" || normalMode(r.mode) === part)), [rows, cat, part]);
   const countOf = (status) => (status === "all" ? inClass.length : inClass.filter((r) => r.status === status).length);
   // Oldest first while waiting, so they're handled in order; newest first otherwise.
   const shown = useMemo(() => {
@@ -188,6 +191,13 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
               {CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.en}</option>)}
             </select>
           </label>
+          <label className="rg-select">
+            <span>Part</span>
+            <select className="lc-select" value={part} onChange={(e) => setPart(e.target.value)}>
+              <option value="all">Online &amp; physical</option>
+              {CLASS_MODES.map((m) => <option key={m.key} value={m.key}>{m.en}</option>)}
+            </select>
+          </label>
           <button type="button" className="tp-btn-outline rg-icon" onClick={load} aria-label="Refresh" title="Refresh"><RotateCw size={16} aria-hidden="true" /></button>
         </div>
       </div>
@@ -208,6 +218,7 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
                   <b dir="auto">{r.name}</b>
                   <span>{categoryOf(r.category)?.en} · {r.class_label.split(" · ")[1]}</span>
                 </span>
+                <ModeBadge mode={r.mode} always />
                 <span className="rg-badge" style={{ color: st.color, background: st.bg }}>{st.label}</span>
                 <ChevronRight size={18} aria-hidden="true" className="rg-row-go" />
               </button>
@@ -239,7 +250,7 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
               <>
                 <div className="rg-class">
                   <span className="rg-class-tag">Chose on the website</span>
-                  <b>{categoryOf(opened.category)?.en || "Class"}</b>
+                  <b>{categoryOf(opened.category)?.en || "Class"} <ModeBadge mode={opened.mode} always style={{ marginLeft: "6px" }} /></b>
                   <span>{opened.class_label.split(" · ").slice(1).join(" · ")}</span>
                   {formOf(opened.form) ? <small>From the {formOf(opened.form).en} form</small> : opened.form !== "all" && <small>From the {categoryOf(opened.form)?.en} poster link</small>}
                 </div>
@@ -297,12 +308,15 @@ function nextClassCode(classes) {
 // Accepting a registration: which class, which fee, and the welcome message.
 function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCreated, onEditWelcome, onBack, onDone }) {
   const teacherName = (id) => teachers.find((t) => t.id === id)?.name || "";
-  // Ongoing classes that match: on every day the student chose, at an
-  // overlapping time. Only these are offered; otherwise make a new class.
+  // Online or physical: the student goes into a class of the part they chose,
+  // and their fees count in that part's finance.
+  const part = normalMode(reg.mode);
+  // Ongoing classes that match: of the same part, on every day the student
+  // chose, at an overlapping time. Only these are offered; otherwise make a new class.
   const ranked = useMemo(() => {
-    const fits = (c) => !!(web && c.startTime && c.endTime && (web.days || []).length && (web.days || []).every((d) => (c.days || []).includes(d)) && overlaps(web, c));
+    const fits = (c) => !!(web && normalMode(c.mode) === part && c.startTime && c.endTime && (web.days || []).length && (web.days || []).every((d) => (c.days || []).includes(d)) && overlaps(web, c));
     return [...classes].map((c) => ({ c, fit: fits(c) })).sort((a, b) => (b.fit - a.fit) || a.c.name.localeCompare(b.c.name));
-  }, [classes, web]);
+  }, [classes, web, part]);
   const [mode, setMode] = useState(ranked.some((x) => x.fit) ? "existing" : "new");
   const [classId, setClassId] = useState(ranked.find((x) => x.fit)?.c.id || "");
   // Ongoing classes are picked teacher first (A–Z, like Classes and Finance),
@@ -371,7 +385,7 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
     if (mode === "new") {
       const { data, error } = await supabase.from("classes").insert({
         name: target.name, code: target.code.trim() || null, teacher_id: target.teacherId || null,
-        days: target.days, start_time: target.startTime, end_time: target.endTime,
+        days: target.days, start_time: target.startTime, end_time: target.endTime, mode: part,
       }).select().single();
       if (error) { setBusy(false); setProblem(`Couldn’t make the class: ${error.message}`); return; }
       cls = { id: data.id, name: data.name, teacherId: data.teacher_id, row: data };
@@ -410,7 +424,7 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
     <div className="rg-accept">
       <div className="rg-class">
         <span className="rg-class-tag">Chose on the website</span>
-        <b>{categoryOf(reg.category)?.en}</b>
+        <b>{categoryOf(reg.category)?.en} <ModeBadge mode={reg.mode} always style={{ marginLeft: "6px" }} /></b>
         <span>{reg.class_label.split(" · ").slice(1).join(" · ")}</span>
       </div>
 
@@ -424,9 +438,9 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
         </div>
         {mode === "existing" ? (
           <div className="rg-pick">
-            {web && <p className="rg-sub">Classes on {fmtDays(web.days)} at {fmtTimeRange(web.start_time, web.end_time)}, like the student chose.</p>}
+            {web && <p className="rg-sub">{modeOf(part).en} classes on {fmtDays(web.days)} at {fmtTimeRange(web.start_time, web.end_time)}, like the student chose.</p>}
             {teacherGroups.length === 0 ? (
-              <div className="rg-problem">No ongoing class on these days and time. <button type="button" className="rg-linkbtn" onClick={() => setMode("new")}>Make a new class</button></div>
+              <div className="rg-problem">No ongoing {modeOf(part).en.toLowerCase()} class on these days and time. <button type="button" className="rg-linkbtn" onClick={() => setMode("new")}>Make a new class</button></div>
             ) : (
             <label>Teacher
               <select className="lc-select" value={teacherPick} onChange={(e) => { setTeacherPick(e.target.value); setClassId(""); }}>
@@ -452,6 +466,7 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
           </div>
         ) : (
           <div className="rg-newclass">
+            <p className="rg-sub rg-wide">The new class will be a <b>{modeOf(part).en.toLowerCase()}</b> class.</p>
             <label className="rg-wide">Class name<input className="lc-input" value={draft.name} onChange={(e) => setDraft((x) => ({ ...x, name: e.target.value }))} /></label>
             <label>Code<input className="lc-input" value={draft.code} onChange={(e) => setDraft((x) => ({ ...x, code: e.target.value }))} /></label>
             <label>Teacher
@@ -497,7 +512,7 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
         )}
       </fieldset>
 
-      <p className="rg-sub">{fmtMvr(reg.registration_fee || 0)} registration fee will be recorded as income in Finance.</p>
+      <p className="rg-sub">{fmtMvr(reg.registration_fee || 0)} registration fee will be recorded as income in <b>{modeOf(normalMode(mode === "existing" ? target?.mode : part)).en}</b> Finance.</p>
       {problem && <div className="rg-problem" role="alert">{problem}</div>}
       <div className="rg-actions">
         <button type="button" className="tp-btn-outline" onClick={onBack} disabled={busy}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
@@ -511,7 +526,7 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
 // capacity: how many students a time takes ("" = no limit); opens_after: another
 // time this one waits for, shown only once that one is full or hidden (SSC Set 2).
 // reading_level: SSC only, the level the time is for (the two are never mixed).
-const blankTime = (category, age_group) => ({ category, age_group, days: [], start_time: "", end_time: "", registration_fee: "100", monthly_fee: "", note: "", is_open: true, capacity: "", opens_after: "",
+const blankTime = (category, age_group) => ({ category, age_group, mode: "online", days: [], start_time: "", end_time: "", registration_fee: "100", monthly_fee: "", note: "", is_open: true, capacity: "", opens_after: "",
   reading_level: categoryOf(category)?.levels ? READING_LEVELS[0].key : "" });
 
 function WebClasses({ showToast }) {
@@ -541,7 +556,7 @@ function WebClasses({ showToast }) {
     if (!editing.start_time) { showToast("Enter the start time."); return; }
     if (editing.end_time && editing.end_time <= editing.start_time) { showToast("The end time must be after the start time, or leave it empty."); return; }
     const row = {
-      category: editing.category, age_group: editing.age_group, days: sortDays(editing.days),
+      category: editing.category, age_group: editing.age_group, mode: normalMode(editing.mode), days: sortDays(editing.days),
       start_time: editing.start_time, end_time: editing.end_time || null,
       registration_fee: Number(editing.registration_fee), monthly_fee: Number(editing.monthly_fee),
       note: editing.note.trim() || null, is_open: editing.is_open,
@@ -582,6 +597,12 @@ function WebClasses({ showToast }) {
     <form className="rg-form" onSubmit={save}>
       <strong>{editing.id ? "Edit time" : "New time"}</strong>
       <div>
+        <span className="rg-label">Online or physical</span>
+        <div className="rg-choice" role="radiogroup" aria-label="Online or physical">
+          {CLASS_MODES.map((m) => <button key={m.key} type="button" role="radio" aria-checked={normalMode(editing.mode) === m.key} className={normalMode(editing.mode) === m.key ? "on" : ""} onClick={() => set({ mode: m.key, opens_after: "" })}>{m.en}</button>)}
+        </div>
+      </div>
+      <div>
         <span className="rg-label">Days</span>
         <div className="rg-days">
           {DAYS.map((d) => <button key={d} type="button" aria-pressed={editing.days.includes(d)} className={`rg-day ${editing.days.includes(d) ? "on" : ""}`} onClick={() => toggleDay(d)}>{d}</button>)}
@@ -605,13 +626,13 @@ function WebClasses({ showToast }) {
         <label>Show only when this is full (optional)
           <select className="lc-select" value={editing.opens_after} onChange={(e) => set({ opens_after: e.target.value })}>
             <option value="">Always show</option>
-            {rows.filter((o) => o.id !== editing.id && o.category === editing.category && o.age_group === editing.age_group && (o.reading_level || "") === (editing.reading_level || "")).map((o) => (
+            {rows.filter((o) => o.id !== editing.id && o.category === editing.category && o.age_group === editing.age_group && normalMode(o.mode) === normalMode(editing.mode) && (o.reading_level || "") === (editing.reading_level || "")).map((o) => (
               <option key={o.id} value={o.id}>{fmtDays(o.days)} {fmtTimeRange(o.start_time, o.end_time)}</option>
             ))}
           </select>
         </label>
       </div>
-      <label>Note on the website (optional)<input className="lc-input" maxLength={200} placeholder="e.g. Girls only · Online on Zoom" value={editing.note} onChange={(e) => set({ note: e.target.value })} /></label>
+      <label>Note on the website (optional)<input className="lc-input" maxLength={200} placeholder={normalMode(editing.mode) === "physical" ? "e.g. Girls only · At the class in Male'" : "e.g. Girls only · On Zoom"} value={editing.note} onChange={(e) => set({ note: e.target.value })} /></label>
       <label className="rg-check"><input type="checkbox" checked={editing.is_open} onChange={(e) => set({ is_open: e.target.checked })} /> Show on the website</label>
       <div className="rg-actions">
         <button type="button" className="tp-btn-outline" onClick={() => setEditing(null)}>Cancel</button>
@@ -630,7 +651,8 @@ function WebClasses({ showToast }) {
         {groupsOf(c.key).map((g) => {
           // SSC: the "reads" classes first, then the others (each by time).
           const levelIndex = (o) => READING_LEVELS.findIndex((l) => l.key === o.reading_level);
-          const list = rows.filter((o) => o.category === c.key && o.age_group === g.key).sort((a, b) => levelIndex(a) - levelIndex(b));
+          const modeIndex = (o) => (normalMode(o.mode) === "physical" ? 1 : 0);
+          const list = rows.filter((o) => o.category === c.key && o.age_group === g.key).sort((a, b) => modeIndex(a) - modeIndex(b) || levelIndex(a) - levelIndex(b));
           const addingHere = editing && !editing.id && editing.category === c.key && editing.age_group === g.key;
           return (
             <div key={g.key} className="rg-group">
@@ -642,6 +664,7 @@ function WebClasses({ showToast }) {
               {list.map((o) => (editing?.id === o.id ? <div key={o.id}>{timeForm}</div> : (
                 <div key={o.id} className={`rg-time ${o.is_open ? "" : "rg-closed"}`}>
                   <div className="rg-time-main">
+                    <ModeBadge mode={o.mode} always />
                     {o.reading_level && <span className="rg-badge" style={OPEN}>{readingLevelOf(o.reading_level)?.en}</span>}
                     <b>{fmtDays(o.days)}</b>
                     <span className="rg-time-hours">{fmtTimeRange(o.start_time, o.end_time)}</span>

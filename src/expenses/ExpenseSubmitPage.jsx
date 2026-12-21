@@ -10,12 +10,13 @@ import { supabase } from "../supabaseClient.js";
 import { shrinkSlip } from "../workshops/workshops.js";
 import { PAYMENT_METHODS, BILL_BUCKET, BILL_ACCEPT, BILL_MAX_BYTES } from "../payments/expenses.js";
 import { maldivesToday } from "../dates.js";
+import { CLASS_MODES } from "../classModes.js";
 
 const PICK_MAX_BYTES = 25 * 1024 * 1024; // big phone photos are shrunk first
 
 const EMPTY = {
   submittedBy: "", contact: "", description: "", amount: "",
-  date: "", paidTo: "", paymentMethod: "Cash", notes: "",
+  date: "", paidTo: "", paymentMethod: "Cash", notes: "", mode: "",
 };
 
 const MESSAGES = {
@@ -33,6 +34,7 @@ function fieldErrors(f, today) {
   if (!/^[+0-9 -]{7,20}$/.test(f.contact.trim())) e.contact = "Write a valid phone / Viber number.";
   if (f.description.trim().length < 2) e.description = "Say what the expense was for.";
   if (!/^\d{1,6}(\.\d{1,2})?$/.test(f.amount.trim()) || Number(f.amount) <= 0) e.amount = "Write the amount, e.g. 450 or 450.50.";
+  if (!f.mode) e.mode = "Choose online or physical classes.";
   if (!f.date) e.date = "Choose the date it was paid.";
   else if (f.date > today) e.date = "The date can’t be in the future.";
   return e;
@@ -55,6 +57,7 @@ export async function submitExpense(form, picked) {
       paid_to: form.paidTo.trim(),
       payment_method: form.paymentMethod,
       notes: form.notes.trim(),
+      mode: form.mode,
     },
     p_bill_path: path,
   });
@@ -129,7 +132,7 @@ export default function ExpenseSubmitPage() {
   };
 
   const again = () => {
-    setForm((f) => ({ ...EMPTY, submittedBy: f.submittedBy, contact: f.contact, date: today }));
+    setForm((f) => ({ ...EMPTY, submittedBy: f.submittedBy, contact: f.contact, mode: f.mode, date: today }));
     setFile(null); setPreview(""); setErrors({}); setError(""); setSent(false);
     window.scrollTo({ top: 0 });
   };
@@ -165,6 +168,18 @@ export default function ExpenseSubmitPage() {
             </div>
 
             <h2 className="xp-sec"><span>2</span> Expense details</h2>
+            <div className="xp-f">
+              <span className="xp-l">Which classes was it for?<em aria-hidden="true"> *</em></span>
+              <div className="xp-modes" role="radiogroup" aria-label="Which classes was it for?">
+                {CLASS_MODES.map((m) => (
+                  <button key={m.key} type="button" role="radio" aria-checked={form.mode === m.key} className={`xp-mode ${form.mode === m.key ? "on" : ""}`}
+                    onClick={() => { setForm((f) => ({ ...f, mode: m.key })); setErrors((x) => ({ ...x, mode: "" })); setError(""); }}>
+                    {m.en} classes
+                  </button>
+                ))}
+              </div>
+              {errors.mode && <span className="xp-err" role="alert">{errors.mode}</span>}
+            </div>
             <Field label="What was it for?" required error={errors.description}>
               <input className="xp-in" value={form.description} onChange={set("description")} placeholder="e.g. Printing exam papers for December" />
             </Field>
@@ -229,6 +244,9 @@ body { margin: 0; background: #EEF6FA; }
 .xp-f { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .xp-l { font-size: 13px; font-weight: 600; color: #123B67; }
 .xp-l em { color: #A5432C; font-style: normal; }
+.xp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.xp-mode { border: 1.5px solid #C7DDF4; border-radius: 12px; padding: 12px; font: inherit; font-size: 15px; font-weight: 600; color: #123B67; background: #F8FBFE; cursor: pointer; }
+.xp-mode.on { border-color: #0A94B1; background: #E3F4F8; box-shadow: 0 0 0 3px rgba(10,148,177,.18); }
 .xp-in { width: 100%; border: 1px solid #C7DDF4; border-radius: 12px; padding: 11px 12px; font-size: 16px; font-family: inherit; color: #123B67; background: #F8FBFE; transition: border-color .15s, box-shadow .15s; }
 .xp-in:focus { outline: none; border-color: #0A94B1; box-shadow: 0 0 0 3px rgba(10,148,177,.18); background: #fff; }
 textarea.xp-in { resize: vertical; }
