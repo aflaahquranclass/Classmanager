@@ -3,7 +3,7 @@ import { maldivesMonth } from "./dates.js";
 import { CalendarCheck, Wallet, CheckCircle2, XCircle, Repeat2, Ban, ChevronLeft, ChevronRight, RotateCw, Clock, AlertTriangle, Landmark, Copy, Check, Upload, FileText, X, Hourglass } from "lucide-react";
 import { TP, shiftMonth, fmtMoney } from "./shared.jsx";
 import { supabase } from "./supabaseClient.js";
-import { BANK, SLIP_STATUS, SLIP_ACCEPT, SLIP_MAX_BYTES, slipUrl, submitSlip, isPdf } from "./payments/slips.js";
+import { BANK, SLIP_STATUS, SLIP_ACCEPT, SLIP_PICK_MAX_BYTES, slipUrl, submitSlip, isPdf } from "./payments/slips.js";
 import { usePortalLang } from "./portalLang.jsx";
 
 // Student portal: the signed-in student's own attendance and fee payments
@@ -262,7 +262,7 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
     const picked = e.target.files?.[0];
     setError("");
     if (!picked) return;
-    if (picked.size > SLIP_MAX_BYTES) { setError(t("That file is over 5 MB. Please upload a smaller photo or PDF.")); e.target.value = ""; return; }
+    if (picked.size > SLIP_PICK_MAX_BYTES) { setError(t("That file is over 20 MB. Please upload a smaller photo or PDF.")); e.target.value = ""; return; }
     setFile(picked);
     setPreview(picked.type.startsWith("image/") ? URL.createObjectURL(picked) : "");
   };
@@ -279,7 +279,7 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
       else await submitSlip({ studentId: student.id, month, amount: value, file });
       onSubmitted(month);
     } catch (err) {
-      setError(err.message);
+      setError(t(err.message));
     }
     setBusy(false);
   };
@@ -343,7 +343,7 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
                 <input type="file" accept={SLIP_ACCEPT} onChange={pickFile} />
                 {preview ? <img src={preview} alt={t("Selected slip")} /> : file ? <FileText size={28} aria-hidden="true" /> : <Upload size={28} aria-hidden="true" />}
                 <span>{file ? file.name : t("Choose slip photo or PDF")}</span>
-                <small>{file ? t("Tap to change") : t("Screenshot from the BML app is fine · up to 5 MB")}</small>
+                <small>{file ? t("Tap to change") : t("Screenshot from the BML app is fine · up to 20 MB")}</small>
               </label>
               {error && <div className="sr-error" role="alert"><AlertTriangle size={16} aria-hidden="true" /> {error}</div>}
               <button type="submit" className="sr-pay-btn sr-submit" disabled={busy}>{busy ? t("Sending…") : t("Submit for verification")}</button>

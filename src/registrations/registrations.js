@@ -5,6 +5,7 @@
 // 20261030_web_classes.sql.
 
 import { supabase } from "../supabaseClient.js";
+import { shrinkSlip, SLIP_MAX_BYTES, SLIP_PICK_MAX_BYTES } from "../payments/shrinkSlip.js";
 
 export const CATEGORIES = [
   { key: "tajweed", en: "Tajweed (Tilawa)", dv: "ތަޖްވީދު (ތިލާވާ)", blurb: "Recite the Quran correctly with the rules of tajweed.", icon: "mic",
@@ -90,7 +91,7 @@ export const registerPathOf = (pathname = window.location.pathname) => {
 };
 
 export const REG_BUCKET = "registration-slips";
-export const REG_SLIP_MAX_BYTES = 5 * 1024 * 1024;
+export { SLIP_MAX_BYTES as REG_SLIP_MAX_BYTES, SLIP_PICK_MAX_BYTES as REG_SLIP_PICK_MAX_BYTES };
 export const REG_SLIP_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
 
 export function categoryOf(key) { return CATEGORIES.find((c) => c.key === key); }
@@ -162,7 +163,9 @@ export async function loadOpenOfferings() {
 // read the file back; only admins can. agreed: they ticked the class rules
 // (needed for a class with rulesAgreement). grade and level: the SSC class's
 // grade (6–10) and reading level (READING_LEVELS); left out for the others.
-export async function submitRegistration({ form, classId, name, nic, age, atollIsland, viber, agreed, grade = null, level = null, file }) {
+export async function submitRegistration({ form, classId, name, nic, age, atollIsland, viber, agreed, grade = null, level = null, file: picked }) {
+  const file = await shrinkSlip(picked);
+  if (file.size > SLIP_MAX_BYTES) throw new Error("bigSlip");
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
   const path = `new/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
   const up = await supabase.storage.from(REG_BUCKET).upload(path, file, { contentType: file.type || undefined });

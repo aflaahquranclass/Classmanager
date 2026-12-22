@@ -12,7 +12,7 @@ import { PAYMENT_METHODS, BILL_BUCKET, BILL_ACCEPT, BILL_MAX_BYTES } from "../pa
 import { maldivesToday } from "../dates.js";
 import { CLASS_MODES } from "../classModes.js";
 
-const PICK_MAX_BYTES = 25 * 1024 * 1024; // big phone photos are shrunk first
+const PICK_MAX_BYTES = 50 * 1024 * 1024; // big phone photos are shrunk first
 
 const EMPTY = {
   submittedBy: "", contact: "", description: "", amount: "",
@@ -21,7 +21,7 @@ const EMPTY = {
 
 const MESSAGES = {
   bill: "The bill couldn’t be uploaded. Check the file and try again.",
-  bigBill: "The bill file is too big. Upload a photo or a smaller PDF (up to 10 MB).",
+  bigBill: "The bill file is too big. Upload a photo or a smaller PDF (up to 20 MB).",
   noBill: "Please attach a photo or PDF of the bill.",
   busy: "Lots of expenses are being sent right now. Please try again in a little while.",
   invalid: "Please check the details and try again.",

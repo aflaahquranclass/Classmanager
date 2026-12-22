@@ -111,7 +111,7 @@ export function ExpenseForm({ month, mode, onSaved, showToast }) {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
-    if (f.size > BILL_MAX_BYTES) { setError("The bill file is too big — 10 MB at most."); return; }
+    if (f.size > BILL_MAX_BYTES) { setError("The bill file is too big — 20 MB at most."); return; }
     setError("");
     setFile(f);
     setPreview(f.type.startsWith("image/") && f.type !== "image/heic" ? URL.createObjectURL(f) : "");
@@ -177,7 +177,7 @@ export function ExpenseForm({ month, mode, onSaved, showToast }) {
         <input type="file" accept={BILL_ACCEPT} onChange={pickFile} aria-label="Bill photo or PDF" />
         {preview ? <img src={preview} alt="Selected bill" /> : file ? <FileText size={28} aria-hidden="true" /> : <Upload size={28} aria-hidden="true" />}
         <strong>{file ? file.name : "Upload bill photo or PDF"}</strong>
-        <small>{file ? "Tap to change" : "Photo of the receipt is fine · up to 10 MB"}</small>
+        <small>{file ? "Tap to change" : "Photo of the receipt is fine · up to 20 MB"}</small>
         {file && <button type="button" className="lc-btn ex-clear" onClick={clearFile}>Remove file</button>}
       </label>
 

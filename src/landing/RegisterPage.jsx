@@ -6,7 +6,7 @@ import { CopyButton } from "../workshops/WorkshopPage.jsx";
 import { RULES } from "./content.js";
 import { useOfferings } from "./ClassesSection.jsx";
 import {
-  AGE_GROUPS, FORM_CATEGORY_ORDER, REG_SLIP_ACCEPT, REG_SLIP_MAX_BYTES, READING_LEVELS, groupsOf, readingLevelOf,
+  AGE_GROUPS, FORM_CATEGORY_ORDER, REG_SLIP_ACCEPT, REG_SLIP_PICK_MAX_BYTES, READING_LEVELS, groupsOf, readingLevelOf,
   submitRegistration, isFormOpen, registerPathOf, categoryOf, ageGroupOf, formKeyOf, formPath,
   fmtTimeRangeDv, fmtDaysDv, fmtMvrDv,
 } from "../registrations/registrations.js";
@@ -44,6 +44,7 @@ const ERRORS = {
   full: "މި ގަޑީގެ ކުލާސް މިހާރު ފުރިއްޖެ. އެހެން ގަޑިއެއް ޚިޔާރުކުރައްވާ.",
   grade: "މި ކުލާހަކީ ގުރޭޑު 6 އިން 10 އަށް ކިޔަވާ ދަރިވަރުންނަށް ހުޅުވާލެވިފައިވާ ކުލާހެކެވެ.",
   level: "ދަރިވަރަށް ބަލައިގެން ކިޔަވަން އެނގޭތޯ ޚިޔާރުކުރައްވާ.",
+  bigSlip: "ސްލިޕް 20 MB އަށްވުރެ ބޮޑު. އެއަށްވުރެ ކުޑަ ފޮޓޯއެއް ނުވަތަ PDF އެއް އަޕްލޯޑް ކުރައްވާ.",
   slip: "ސްލިޕް އަޕްލޯޑް ނުކުރެވުނު. ފައިލް ބައްލަވާފައި އަލުން މަސައްކަތް ކުރައްވާ.",
   waiting: "މި އައިޑީ ކާޑު ނަންބަރުގައި ފޮނުއްވާފައިވާ ރަޖިސްޓްރޭޝަނެއް ޗެކްކުރުމަށް މިހާރުވެސް އިންތިޒާރުގައި އެބަހުރި. ވައިބަރުން ގުޅާނަން.",
   busy: "މިހާރު ވަރަށް ގިނަ ރަޖިސްޓްރޭޝަންތަކެއް ލިބެމުންދަނީ. އެއް ގަޑިއިރު ފަހުން އަލުން މަސައްކަތް ކުރައްވާ.",
@@ -226,7 +227,7 @@ function RegisterForm({ category, startGroup, navigate }) {
 
   const chooseFile = (e) => {
     const f = e.target.files?.[0] || null;
-    if (f && f.size > REG_SLIP_MAX_BYTES) { setError("ސްލިޕް 5 MB އަށްވުރެ ބޮޑު. އެއަށްވުރެ ކުޑަ ފޮޓޯއެއް ނުވަތަ PDF އެއް އަޕްލޯޑް ކުރައްވާ."); e.target.value = ""; setFile(null); return; }
+    if (f && f.size > REG_SLIP_PICK_MAX_BYTES) { setError("ސްލިޕް 20 MB އަށްވުރެ ބޮޑު. އެއަށްވުރެ ކުޑަ ފޮޓޯއެއް ނުވަތަ PDF އެއް އަޕްލޯޑް ކުރައްވާ."); e.target.value = ""; setFile(null); return; }
     setError("");
     setFile(f);
   };
@@ -512,7 +513,7 @@ function RegisterForm({ category, startGroup, navigate }) {
               <Label text="ފައިސާ ޖަމާކުރި ސްލިޕް" required htmlFor="rg-slip" />
               <label className={`ld-rg-file ${file ? "on" : ""}`} htmlFor="rg-slip">
                 {file ? <FileText size={20} aria-hidden="true" /> : <Upload size={20} aria-hidden="true" />}
-                <span>{file ? <span dir="ltr">{file.name}</span> : "ސްލިޕްގެ ފޮޓޯއެއް ނުވަތަ PDF އެއް އަޕްލޯޑް ކުރައްވާ (5 MB އަށްވުރެ ކުޑަ)"}</span>
+                <span>{file ? <span dir="ltr">{file.name}</span> : "ސްލިޕްގެ ފޮޓޯއެއް ނުވަތަ PDF އެއް އަޕްލޯޑް ކުރައްވާ (20 MB އަށްވުރެ ކުޑަ)"}</span>
               </label>
               <input id="rg-slip" className="ld-rg-file-input" type="file" accept={REG_SLIP_ACCEPT} onChange={chooseFile} />
             </div>
