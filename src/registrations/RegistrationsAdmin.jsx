@@ -42,6 +42,8 @@ const SECTIONS = [
 ];
 const FILTERS = [
   { key: "pending", label: "Waiting" },
+  // Full physical times' waiting lists: no slip, no fee paid yet (20261227_physical_waitlist.sql).
+  { key: "waitlist", label: "Waiting list" },
   { key: "accepted", label: "Accepted" },
   { key: "rejected", label: "Rejected" },
   { key: "all", label: "All" },
@@ -50,6 +52,7 @@ const STATUS = {
   pending: { label: "Waiting", color: "#9C6B12", bg: "#FDF3DC" },
   accepted: { label: "Accepted", color: "#1E7A4C", bg: "#E3F5EA" },
   rejected: { label: "Rejected", color: "#A5432C", bg: "#FBE9E4" },
+  waitlist: { label: "Waiting list", color: "#5B4BA8", bg: "#EEEBFA" },
 };
 const OPEN = { color: "#1E7A4C", background: "#E3F5EA" };
 const CLOSED = { color: "#A5432C", background: "#FBE9E4" };
@@ -123,7 +126,7 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
     if (err) { setError(err.message); setRows([]); return; }
     setRows(data || []);
     setWebClasses(Object.fromEntries((web || []).map((w) => [w.id, w])));
-    const paths = (data || []).map((x) => x.slip_path);
+    const paths = (data || []).map((x) => x.slip_path).filter(Boolean);
     if (paths.length) {
       const { data: signed } = await supabase.storage.from(REG_BUCKET).createSignedUrls(paths, 3600);
       setUrls(Object.fromEntries((signed || []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl])));
@@ -136,7 +139,7 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
   // Oldest first while waiting, so they're handled in order; newest first otherwise.
   const shown = useMemo(() => {
     const list = inClass.filter((r) => filter === "all" || r.status === filter);
-    return filter === "pending" ? [...list].reverse() : list;
+    return filter === "pending" || filter === "waitlist" ? [...list].reverse() : list;
   }, [inClass, filter]);
 
   const close = () => { setOpenId(null); setAccepting(false); };
@@ -146,7 +149,7 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
     const { error: err } = await supabase.from("class_registrations").update({ status, reviewed_at: new Date().toISOString() }).eq("id", r.id);
     setBusyId(null);
     if (err) { showToast(`Couldn’t update: ${err.message}`); return; }
-    showToast(status === "rejected" ? `${r.name}’s registration rejected.` : `${r.name} moved back to waiting.`);
+    showToast(status === "rejected" ? `${r.name}’s registration rejected.` : status === "waitlist" ? `${r.name} moved back to the waiting list.` : `${r.name} moved back to waiting.`);
     onCountChange?.();
     load();
   };
@@ -155,7 +158,7 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
     if (!(await confirmDialog({ title: `Delete ${r.name}’s registration?`, message: "The registration and its payment slip will be removed for good.", confirmLabel: "Delete" }))) return;
     setBusyId(r.id);
     const { error: err } = await supabase.from("class_registrations").delete().eq("id", r.id);
-    if (!err) await supabase.storage.from(REG_BUCKET).remove([r.slip_path]);
+    if (!err && r.slip_path) await supabase.storage.from(REG_BUCKET).remove([r.slip_path]);
     setBusyId(null);
     if (err) { showToast(`Couldn’t delete: ${err.message}`); return; }
     showToast("Registration deleted.");
@@ -205,7 +208,7 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
       {error && <div className="tp-card rg-error" role="alert">Couldn’t load registrations: {error}</div>}
       {rows === null && <div className="tp-card">Loading…</div>}
       {rows && shown.length === 0 && !error && (
-        <div className="tp-card rg-empty">{filter === "pending" ? "No registrations waiting. New ones will appear here." : "No registrations here."}</div>
+        <div className="tp-card rg-empty">{filter === "pending" ? "No registrations waiting. New ones will appear here." : filter === "waitlist" ? "No one on a waiting list. When a physical class time is full, students can join its waiting list without paying." : "No registrations here."}</div>
       )}
 
       {shown.length > 0 && (
@@ -263,24 +266,25 @@ function Applications({ showToast, onCountChange, classes, teachers, students, o
                   <dt>Atoll &amp; island</dt><dd dir="auto">{opened.atoll_island}</dd>
                   <dt>Viber</dt><dd>{opened.viber}</dd>
                   {opened.registration_fee != null && <><dt>Registration fee</dt><dd>{fmtMvr(opened.registration_fee)}</dd></>}
+                  {!opened.slip_path && <><dt>Registration fee</dt><dd>Not paid — joined the waiting list because the time was full. Collect the fee when you give them a place.</dd></>}
                   {opened.rules_agreed_at && <><dt>Class rules</dt><dd>Agreed {new Date(opened.rules_agreed_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</dd></>}
                 </dl>
 
                 <div className="rg-links-row">
                   {urls[opened.slip_path]
                     ? <a className="tp-btn-outline" href={urls[opened.slip_path]} target="_blank" rel="noreferrer"><FileText size={16} aria-hidden="true" /> Payment slip</a>
-                    : <span className="rg-sub">Slip not available.</span>}
+                    : <span className="rg-sub">{opened.slip_path ? "Slip not available." : "No slip (waiting list)."}</span>}
                   <a className="tp-btn-outline" href={`viber://chat?number=${encodeURIComponent(opened.viber.replace(/[^\d+]/g, ""))}`}><MessageCircle size={16} aria-hidden="true" /> Viber</a>
                 </div>
 
                 <div className="rg-actions">
-                  {opened.status === "pending" ? (
+                  {opened.status === "pending" || opened.status === "waitlist" ? (
                     <>
                       <button type="button" className="tp-btn-gradient" disabled={busyId === opened.id} onClick={() => setAccepting(true)}><CheckCircle2 size={17} aria-hidden="true" /> Accept</button>
                       <button type="button" className="tp-btn-outline rg-danger" disabled={busyId === opened.id} onClick={() => setStatus(opened, "rejected")}><XCircle size={17} aria-hidden="true" /> Reject</button>
                     </>
                   ) : opened.status === "rejected" ? (
-                    <button type="button" className="tp-btn-outline" disabled={busyId === opened.id} onClick={() => setStatus(opened, "pending")}><RotateCw size={16} aria-hidden="true" /> Move back to waiting</button>
+                    <button type="button" className="tp-btn-outline" disabled={busyId === opened.id} onClick={() => setStatus(opened, opened.slip_path ? "pending" : "waitlist")}><RotateCw size={16} aria-hidden="true" /> {opened.slip_path ? "Move back to waiting" : "Move back to the waiting list"}</button>
                   ) : (
                     <span className="rg-done"><CheckCircle2 size={16} aria-hidden="true" /> Added to {addedTo ? addedTo.name : "a class"}{opened.reviewed_at ? ` on ${fmtWhen(opened.reviewed_at)}` : ""}</span>
                   )}
@@ -512,7 +516,9 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
         )}
       </fieldset>
 
-      <p className="rg-sub">{fmtMvr(reg.registration_fee || 0)} registration fee will be recorded as income in <b>{modeOf(normalMode(mode === "existing" ? target?.mode : part)).en}</b> Finance.</p>
+      {reg.slip_path
+        ? <p className="rg-sub">{fmtMvr(reg.registration_fee || 0)} registration fee will be recorded as income in <b>{modeOf(normalMode(mode === "existing" ? target?.mode : part)).en}</b> Finance.</p>
+        : <p className="rg-sub">From the waiting list: no registration fee was paid. When they pay it, add it under Other income in <b>{modeOf(normalMode(mode === "existing" ? target?.mode : part)).en}</b> Finance.</p>}
       {problem && <div className="rg-problem" role="alert">{problem}</div>}
       <div className="rg-actions">
         <button type="button" className="tp-btn-outline" onClick={onBack} disabled={busy}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
@@ -535,17 +541,24 @@ function WebClasses({ showToast }) {
   const [editing, setEditing] = useState(null); // draft shaped like blankTime(), with id when editing
   const [busy, setBusy] = useState(false);
   const [taken, setTaken] = useState({}); // web class id → sign-ups waiting or accepted
+  const [waitlists, setWaitlists] = useState({}); // web class id → on its waiting list
 
   const load = useCallback(async () => {
     setError("");
     const [{ data, error: err }, regs] = await Promise.all([
       supabase.from("web_classes").select("*").order("start_time"),
-      supabase.from("class_registrations").select("web_class_id").neq("status", "rejected").not("web_class_id", "is", null),
+      supabase.from("class_registrations").select("web_class_id, status").neq("status", "rejected").not("web_class_id", "is", null),
     ]);
     if (err) { setError(err.message); setRows([]); return; }
     const counts = {};
-    for (const r of regs.data || []) counts[r.web_class_id] = (counts[r.web_class_id] || 0) + 1;
+    // Places taken (waiting or accepted) and the waiting list, apart.
+    const lists = {};
+    for (const r of regs.data || []) {
+      if (r.status === "waitlist") lists[r.web_class_id] = (lists[r.web_class_id] || 0) + 1;
+      else counts[r.web_class_id] = (counts[r.web_class_id] || 0) + 1;
+    }
     setTaken(counts);
+    setWaitlists(lists);
     setRows(data || []);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -672,7 +685,7 @@ function WebClasses({ showToast }) {
                     <b>{fmtDays(o.days)}</b>
                     <span className="rg-time-hours">{fmtTimeRange(o.start_time, o.end_time)}</span>
                     <span>Registration {fmtMvr(o.registration_fee)} · Monthly {fmtMvr(o.monthly_fee)}</span>
-                    {o.capacity != null && <span>{taken[o.id] || 0} of {o.capacity} places taken{(taken[o.id] || 0) >= o.capacity && " · Full"}</span>}
+                    {o.capacity != null && <span>{taken[o.id] || 0} of {o.capacity} places taken{(taken[o.id] || 0) >= o.capacity && " · Full"}{waitlists[o.id] ? ` · ${waitlists[o.id]} on the waiting list` : ""}</span>}
                     {o.opens_after && <span>Shows once {(() => { const p = rows.find((x) => x.id === o.opens_after); return p ? `${fmtDays(p.days)} ${fmtTime(p.start_time)}` : "the other time"; })()} is full</span>}
                     {o.note && <span>{o.note}</span>}
                     {!o.is_open && <span className="rg-badge" style={CLOSED}>Hidden</span>}

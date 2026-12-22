@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { CheckCircle2, Send, Upload, Landmark, FileText, ArrowLeft, ArrowRight, CalendarDays, Clock, Lock, Users, GraduationCap, ShieldCheck, ExternalLink, BookOpen, PenLine, Monitor, School } from "lucide-react";
+import { CheckCircle2, Send, Upload, Landmark, FileText, Hourglass, ArrowLeft, ArrowRight, CalendarDays, Clock, Lock, Users, GraduationCap, ShieldCheck, ExternalLink, BookOpen, PenLine, Monitor, School } from "lucide-react";
 import { BANK } from "../payments/slips.js";
 import { ICONS, FormHeader } from "./parts.jsx";
 import { CopyButton } from "../workshops/WorkshopPage.jsx";
@@ -7,7 +7,7 @@ import { RULES } from "./content.js";
 import { useOfferings } from "./ClassesSection.jsx";
 import {
   AGE_GROUPS, FORM_CATEGORY_ORDER, REG_SLIP_ACCEPT, REG_SLIP_PICK_MAX_BYTES, READING_LEVELS, groupsOf, readingLevelOf,
-  submitRegistration, isFormOpen, registerPathOf, categoryOf, ageGroupOf, formKeyOf, formPath,
+  submitRegistration, joinWaitlist, isFormOpen, registerPathOf, categoryOf, ageGroupOf, formKeyOf, formPath,
   fmtTimeRangeDv, fmtDaysDv, fmtMvrDv, PHYSICAL_FORM, physicalClassOf,
 } from "../registrations/registrations.js";
 import { CLASS_MODES, modeOf, normalMode } from "../classModes.js";
@@ -34,12 +34,15 @@ import { maldivesToday } from "../dates.js";
 // The physical classes have one form of their own, /register/physical
 // (PHYSICAL_FORM): school students or adults, then the class (school
 // students: Akuru fili, Kalima, Thilawa, Hifz; adults: Thilawa, Hifz), then
-// one of its physical times, and the same details, rules and fee steps.
+// one of its physical times, and the same details, rules and fee steps. A
+// full physical time is still listed: choosing it puts the visitor on its
+// waiting list, with no fee and no slip (the last step says so instead).
 const EMPTY = { name: "", nic: "", age: "", grade: "", atollIsland: "", viber: "" };
 const STEP_NAMES = { group: "ކުލާސް", class: "ކުލާސް", level: "ކިޔެވުން", time: "ދުވަސް އަދި ގަޑި", details: "ދަރިވަރުގެ މަޢުލޫމާތު", rules: "ގަވާއިދުތައް", fee: "ރަޖިސްޓްރޭޝަން ފީ" };
 const stepsFor = (cat) => [cat.oneForm && "group", cat.physical && "class", cat.levels && "level", "time", "details", cat.rulesAgreement && "rules", "fee"].filter(Boolean);
-// The physical form calls its first step "students" (its second is the class).
-const stepName = (cat, s) => (cat.physical && s === "group" ? "ދަރިވަރުން" : STEP_NAMES[s]);
+// The physical form calls its first step "students" (its second is the class);
+// for a full time the last step is the waiting list.
+const stepName = (cat, s, full) => (cat.physical && s === "group" ? "ދަރިވަރުން" : full && s === "fee" ? "ވެއިޓިންގ ލިސްޓް" : STEP_NAMES[s]);
 // The rules shown on the Rules step: every part of the rules document but its
 // introduction, in its own (Dhivehi) words.
 const FORM_RULES = RULES.filter((c) => c.key !== "about");
@@ -59,6 +62,7 @@ const ERRORS = {
   busy: "މިހާރު ވަރަށް ގިނަ ރަޖިސްޓްރޭޝަންތަކެއް ލިބެމުންދަނީ. އެއް ގަޑިއިރު ފަހުން އަލުން މަސައްކަތް ކުރައްވާ.",
   groupClosed: "މި ކުލާހުގެ ރަޖިސްޓްރޭޝަން މިހާރު ބަންދުވެއްޖެ.",
   rules: "ކުރިއަށް ދިއުމަށް ކުލާހުގެ ގަވާއިދުތަކަށް އެއްބަސްވެވަޑައިގަންނަވާ.",
+  room: "މި ގަޑީގެ ކުލާހުގައި މިހާރު ޖާގަ ހުސްވެއްޖެ. ގަޑި ޚިޔާރުކުރައްވައިގެން ރަޖިސްޓަރީ ކުރެއްވޭނެ.",
   save: "ރަޖިސްޓްރޭޝަން ނުފޮނުވުނު. އަލުން މަސައްކަތް ކުރައްވާ.",
 };
 
@@ -210,6 +214,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  const [sentWaitlist, setSentWaitlist] = useState(false); // sent to a full time's waiting list
 
   // The age group in the address is closed: ask for the group instead.
   useEffect(() => {
@@ -274,10 +279,20 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!file) { setError("ރަޖިސްޓްރޭޝަން ފީ ޖަމާކުރި ސްލިޕް އަޕްލޯޑް ކުރައްވާ."); return; }
+    const full = !!offering.is_full;
+    if (!full && !file) { setError("ރަޖިސްޓްރޭޝަން ފީ ޖަމާކުރި ސްލިޕް އަޕްލޯޑް ކުރައްވާ."); return; }
     setBusy(true);
     setError("");
     try {
+      if (full) {
+        await joinWaitlist({
+          form: formKey, classId: offering.id, name: form.name.trim(), nic: form.nic.trim(), age: Number(form.age),
+          atollIsland: form.atollIsland.trim(), viber: form.viber.trim(), agreed,
+        });
+        setSentWaitlist(true); setSent(true);
+        window.scrollTo(0, 0);
+        return;
+      }
       await submitRegistration({
         form: formKey, classId: offering.id, name: form.name.trim(), nic: form.nic.trim(), age: Number(form.age),
         atollIsland: form.atollIsland.trim(), viber: form.viber.trim(), agreed,
@@ -291,7 +306,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
         if (cat.oneForm) { setAgeGroup(""); setOfferingId(""); setChosenCategory(""); go(0); setError(ERRORS.groupClosed); }
         return;
       }
-      if (err.message === "full" || err.message === "closed") {
+      if (err.message === "full" || err.message === "closed" || err.message === "room") {
         // The time filled up (or was closed) meanwhile: offer the times again.
         setOfferingId(""); reloadOfferings(); go(steps.indexOf("time")); setError(ERRORS[err.message]); return;
       }
@@ -304,7 +319,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
   };
 
   const restart = () => {
-    setForm(EMPTY); setAgreed(false); setLevel(""); setFile(null); setOfferingId(""); setClassMode(""); setChosenCategory(""); setSent(false);
+    setForm(EMPTY); setAgreed(false); setLevel(""); setFile(null); setOfferingId(""); setClassMode(""); setChosenCategory(""); setSent(false); setSentWaitlist(false);
     if (cat.oneForm) setAgeGroup("");
     go(0);
   };
@@ -326,8 +341,17 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
       <Card done>
         <CheckCircle2 size={52} aria-hidden="true" />
         <h1 className="ld-h2">ޝުކުރިއްޔާ!</h1>
-        <p className="ld-rv-big">ރަޖިސްޓްރޭޝަން ފޮނުވިއްޖެ.</p>
-        <p className="ld-lead">ޤުރްއާން ކުލާހުގެ ފަރާތުން ބައިވެރި ވެފައިވާ ކުލާހުގެ ވައިބަރ ގުރޫޕްއަށް އެޑްކޮށްލަ ދެއްވާނަން އަދި އިތުރު މައުލޫމާތު ވަކިން ހިއްސާކޮށްލަ ދެއްވާނަން! އިން ޝާ الله</p>
+        {sentWaitlist ? (
+          <>
+            <p className="ld-rv-big">ވެއިޓިންގ ލިސްޓަށް ނަން ލިޔެވިއްޖެ.</p>
+            <p className="ld-lead">ކުލާހުގައި ޖާގަ ހުސްވުމުން ވައިބަރުން ގުޅާނަން. ރަޖިސްޓްރޭޝަން ފީ ދައްކަންވާނީ ކުލާހުގައި ޖާގަ ލިބުމުންނެވެ. އިން ޝާ الله</p>
+          </>
+        ) : (
+          <>
+            <p className="ld-rv-big">ރަޖިސްޓްރޭޝަން ފޮނުވިއްޖެ.</p>
+            <p className="ld-lead">ޤުރްއާން ކުލާހުގެ ފަރާތުން ބައިވެރި ވެފައިވާ ކުލާހުގެ ވައިބަރ ގުރޫޕްއަށް އެޑްކޮށްލަ ދެއްވާނަން އަދި އިތުރު މައުލޫމާތު ވަކިން ހިއްސާކޮށްލަ ދެއްވާނަން! އިން ޝާ الله</p>
+          </>
+        )}
         <button type="button" className="ld-btn ld-btn-outline" onClick={restart}>އެހެން ދަރިވަރަކު ރަޖިސްޓަރީ ކުރައްވާ</button>
       </Card>
     );
@@ -355,7 +379,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
         {steps.map((s, i) => (
           <li key={s} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>
             <span className="ld-wz-num">{i < step ? <CheckCircle2 size={16} aria-hidden="true" /> : i + 1}</span>
-            <span className="ld-wz-name">{stepName(cat, s)}</span>
+            <span className="ld-wz-name">{stepName(cat, s, offering?.is_full)}</span>
           </li>
         ))}
       </ol>
@@ -369,7 +393,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
       </div>
 
       <div className="ld-wz-title">
-        <h2 className="ld-dv">ފިޔަވަޅު {step + 1}: {stepName(cat, at)}</h2>
+        <h2 className="ld-dv">ފިޔަވަޅު {step + 1}: {stepName(cat, at, offering?.is_full)}</h2>
       </div>
 
       {at === "group" && (
@@ -456,6 +480,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
                 <span className="ld-wz-option-text">
                   <b><CalendarDays size={17} aria-hidden="true" />{fmtDaysDv(o.days)}</b>
                   <span className="ld-wz-time"><Clock size={16} aria-hidden="true" />{fmtTimeRangeDv(o.start_time, o.end_time)}</span>
+                  {o.is_full && <span className="ld-wz-full">ކުލާސް ފުރިފައި · ވެއިޓިންގ ލިސްޓަށް ނަން ލިޔުއްވޭނެ</span>}
                   <span className="ld-wz-fee">މަހު ފީ: {fmtMvrDv(o.monthly_fee)}</span>
                   {upcomingOffers(normalMode(o.mode), o.monthly_fee, maldivesToday().slice(0, 7)).map((x) => (
                     <span key={x.month} className="ld-wz-fee">{x.dv}: {fmtMvrDv(x.fee)}</span>
@@ -548,7 +573,24 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
         </form>
       )}
 
-      {at === "fee" && offering && (
+      {at === "fee" && offering?.is_full && (
+        <form className="ld-wz-form" onSubmit={submit}>
+          <div className="ld-rg-pay">
+            <div className="ld-rg-pay-head"><Hourglass size={20} aria-hidden="true" /> ވެއިޓިންގ ލިސްޓަށް ނަން ލިޔުއްވުން</div>
+            <p>މި ގަޑީގެ ކުލާސް ފުރިފައިވާތީ ވެއިޓިންގ ލިސްޓަށް ނަން ލިޔެވޭނެ. ވެއިޓިންގ ލިސްޓަށް ރަޖިސްޓްރޭޝަން ފީ ނުދައްކަވާ.</p>
+            <p>ކުލާހުގައި ޖާގަ ހުސްވުމުން ވައިބަރުން ގުޅާނަން. ރަޖިސްޓްރޭޝަން ފީ ދައްކަންވާނީ ޖާގަ ލިބުމުންނެވެ.</p>
+          </div>
+          {error && <p className="ld-rv-error" role="alert">{error}</p>}
+          <div className="ld-wz-nav">
+            {back}
+            <button type="submit" className="ld-btn ld-btn-primary" disabled={busy}>
+              <Send size={18} aria-hidden="true" />{busy ? "ފޮނުވަނީ…" : "ވެއިޓިންގ ލިސްޓަށް ފޮނުވާ"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {at === "fee" && offering && !offering.is_full && (
         <form className="ld-wz-form" onSubmit={submit}>
           <div className="ld-rg-pay">
             <div className="ld-rg-pay-head"><Landmark size={20} aria-hidden="true" /> {`${fmtMvrDv(offering.registration_fee)}ގެ ރަޖިސްޓްރޭޝަން ފީ ދައްކަވާ`}</div>

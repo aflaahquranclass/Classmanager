@@ -820,3 +820,5 @@ select.ld-input { appearance: auto; }
 .ld-form-page :is(.ld-wz-option-text small, .ld-f-note, .ld-rv-error, .ld-rg-pay p, .ld-wz-steps li) { line-height: 1.8; }
 .ld-form-page .ld-wz-steps li { font-size: 13px; }
 .ld-wz-fee { font-size: 15px; font-weight: 600; color: var(--teal); }
+/* A full physical time: its waiting list (RegisterPage). */
+.ld-wz-full { justify-self: start; align-self: flex-start; font-size: 13px; font-weight: 600; color: #9C6B12; background: #FDF3DC; border-radius: 999px; padding: 3px 10px; }

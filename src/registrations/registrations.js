@@ -196,7 +196,8 @@ export async function isFormOpen(form) {
 
 // The class times offered on the website, sorted by start time:
 // [{ id, category, age_group, days, start_time, end_time, registration_fee, monthly_fee, note,
-//    reading_level }] (reading_level: the SSC level a time is for, else null)
+//    reading_level, mode, is_full }] (reading_level: the SSC level a time is for, else null;
+//    is_full: a full physical time, listed for its waiting list)
 export async function loadOpenOfferings() {
   const { data, error } = await supabase.rpc("public_class_times");
   if (error) throw new Error(error.message);
@@ -224,6 +225,22 @@ export async function submitRegistration({ form, classId, name, nic, age, atollI
     throw new Error(m.includes("form is closed") ? "form-closed" : m.includes("not open") ? "closed" : m.includes("class is full") ? "full"
       : m.includes("age does not fit") ? "age" : m.includes("grade does not fit") ? "grade" : m.includes("reading level") ? "level"
       : m.includes("rules agreement") ? "rules"
+      : m.includes("already waiting") ? "waiting" : m.includes("too many") ? "busy" : "save");
+  }
+}
+
+// A full physical time's waiting list: the same details, no slip and no fee
+// (20261227_physical_waitlist.sql). Errors as submitRegistration's, and
+// "room" when a place has opened meanwhile.
+export async function joinWaitlist({ form, classId, name, nic, age, atollIsland, viber, agreed }) {
+  const { error } = await supabase.rpc("join_waitlist", {
+    p_form: form, p_class_id: classId, p_name: name, p_nic: nic, p_age: age,
+    p_atoll_island: atollIsland, p_viber: viber, p_agreed: agreed === true,
+  });
+  if (error) {
+    const m = error.message;
+    throw new Error(m.includes("form is closed") ? "form-closed" : m.includes("not open") ? "closed" : m.includes("has room") ? "room"
+      : m.includes("age does not fit") ? "age" : m.includes("rules agreement") ? "rules"
       : m.includes("already waiting") ? "waiting" : m.includes("too many") ? "busy" : "save");
   }
 }
