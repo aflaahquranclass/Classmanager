@@ -30,7 +30,42 @@ export const CATEGORIES = [
   { key: "ssc", en: "SSC Quran", dv: "SSC ޤުރްއާން", blurb: "Prepare for the SSC Quran exam, from grade 6.", icon: "award",
     dvName: "SSC ޤުރްއާން ކުލާސް", dvBlurb: "SSC ޤުރްއާން މާއްދާއަށް ތައްޔާރުވުން · ގުރޭޑު 6 މަތީގެ ކޮންމެ ދަރިވަރަކަށް",
     ageGroups: ["children"], levels: true, grades: [6, 7, 8, 9, 10], home: false },
+  // Physical classes only (school students): offered on the physical form
+  // (PHYSICAL_FORM), not on a form of their own or the home page.
+  { key: "akurufili", en: "Akuru fili", dv: "އަކުރު ފިލި", blurb: "Learn the letters and their vowel signs, at the class.", icon: "baby",
+    dvName: "އަކުރު ފިލި ކުލާސް", dvBlurb: "އަކުރާއި ފިލި ދަސްކުރުން",
+    ageGroups: ["children"], physicalOnly: true, home: false },
+  { key: "kalima", en: "Kalima", dv: "ކަލިމަ", blurb: "Learn to read words of the Quran, at the class.", icon: "star",
+    dvName: "ކަލިމަ ކުލާސް", dvBlurb: "ކަލިމަ ކިޔަވަން ދަސްކުރުން",
+    ageGroups: ["children"], physicalOnly: true, home: false },
 ];
+// The physical classes' form (/register/physical, Admin → Registrations →
+// Form links): school students or adults first, then the class, then one of
+// its physical times. Its own form key opens and closes it.
+export const PHYSICAL_FORM = {
+  key: "physical", en: "Physical classes", physical: true, oneForm: true, rulesAgreement: true,
+  dvName: "ފިޒިކަލް ކުލާސް", dvBlurb: "ކުލާހަށް ހާޟިރުވެގެން ކިޔަވާ ކުލާސްތައް",
+  groups: {
+    children: {
+      dv: "ސުކޫލް ދަރިވަރުން",
+      classes: [
+        { category: "akurufili", dv: "އަކުރު ފިލި ކުލާސް" },
+        { category: "kalima", dv: "ކަލިމަ ކުލާސް" },
+        { category: "tajweed", dv: "ތިލާވާ ކުލާސް", dvSub: "ތަޖުވީދުގެ ހަމަތަކާއިއެކު ހަތިމްކުރުން" },
+        { category: "hifz", dv: "ހިފްޡު ކުލާސް", dvSub: "ކީރިތި ޤުރްއާން ހިތުދަސްކުރުން" },
+      ],
+    },
+    adults: {
+      dv: "ބޮޑެތިމީހުން",
+      classes: [
+        { category: "tajweed", dv: "ތިލާވާ ކުލާސް", dvSub: "ތަޖުވީދުގެ ހަމަތަކާއިއެކު ހަތިމްކުރުން" },
+        { category: "hifz", dv: "ހިފްޡު ކުލާސް", dvSub: "ކީރިތި ޤުރްއާން ހިތުދަސްކުރުން" },
+      ],
+    },
+  },
+};
+// The class as the physical form names it, e.g. "ތިލާވާ ކުލާސް".
+export const physicalClassOf = (ageGroup, category) => PHYSICAL_FORM.groups[ageGroup]?.classes.find((c) => c.category === category);
 // The SSC form's first step: whether the student can read the Quran by looking.
 export const READING_LEVELS = [
   { key: "reads", dv: "ދަރިވަރަށް ކީރިތި ޤުރްއާން ބަލައިގެން ކިޔަވަން އިނގޭ", en: "Reads by looking" },
@@ -63,15 +98,19 @@ export const groupsOf = (category) => {
 // One registration form for each class and age group (/register/<class>/<age>),
 // written in Dhivehi; the admin opens and closes each one. /register and
 // /register/<class> only help the visitor pick a form.
-export const FORMS = FORM_CATEGORY_ORDER.flatMap((category) => groupsOf(category).map((g) => ({
-  key: `${category}-${g.slug}`, category, ageGroup: g.key,
-  en: `${CATEGORIES.find((c) => c.key === category).en} · ${g.en}`,
-})));
+export const FORMS = [
+  ...FORM_CATEGORY_ORDER.flatMap((category) => groupsOf(category).map((g) => ({
+    key: `${category}-${g.slug}`, category, ageGroup: g.key,
+    en: `${CATEGORIES.find((c) => c.key === category).en} · ${g.en}`,
+  }))),
+  { key: PHYSICAL_FORM.key, category: "", ageGroup: "", en: PHYSICAL_FORM.en, physical: true },
+];
 export const formOf = (key) => FORMS.find((f) => f.key === key);
 export const formKeyOf = (category, ageGroup) => FORMS.find((f) => f.category === category && f.ageGroup === ageGroup)?.key || "";
 export const formPath = (key) => {
   const f = formOf(key);
   if (!f) return "/register";
+  if (f.physical) return "/register/physical";
   return categoryOf(f.category)?.oneForm || groupsOf(f.category).length === 1 ? `/register/${f.category}` : `/register/${f.category}/${ageGroupOf(f.ageGroup).slug}`;
 };
 export const formUrl = (key) => {
@@ -80,10 +119,15 @@ export const formUrl = (key) => {
   return `${base}${formPath(key)}`;
 };
 // What a /register… address points at: { category, ageGroup } ("" when not
-// chosen yet), or null if it isn't a registration address.
+// chosen yet), or null if it isn't a registration address. The physical form
+// (/register/physical, /register/physical/school …): { physical: true, … }.
 export const registerPathOf = (pathname = window.location.pathname) => {
   const m = pathname.match(/^\/register(?:\/([a-z]+))?(?:\/([a-z]+))?\/?$/);
   if (!m) return null;
+  if (m[1] === PHYSICAL_FORM.key) {
+    const g = AGE_GROUPS.find((x) => x.slug === m[2]);
+    return m[2] && !g ? null : { physical: true, category: "", ageGroup: g ? g.key : "" };
+  }
   const category = categoryOf(m[1]) ? m[1] : "";
   const group = category && groupsOf(category).find((g) => g.slug === m[2]);
   if ((m[1] && !category) || (m[2] && !group)) return null;

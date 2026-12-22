@@ -13,7 +13,7 @@ import InstallPage from "./InstallPage.jsx";
 import RegisterPage from "./RegisterPage.jsx";
 import UpdatePage from "./UpdatePage.jsx";
 import HifzTestPage from "./HifzTestPage.jsx";
-import { registerPathOf, categoryOf, ageGroupOf } from "../registrations/registrations.js";
+import { registerPathOf, categoryOf, ageGroupOf, PHYSICAL_FORM } from "../registrations/registrations.js";
 import { LangProvider, LangSwitch, useLang } from "./i18n.jsx";
 
 // Public website on the main domain: Home, Hifz program, Store and Rules, the
@@ -85,9 +85,10 @@ function Site() {
 
   useEffect(() => {
     const place = path === "/register" && registerPathOf();
-    const cat = place && categoryOf(place.category);
+    const cat = place && (place.physical ? PHYSICAL_FORM : categoryOf(place.category));
     const grp = place && ageGroupOf(place.ageGroup);
-    document.title = cat ? `${cat.dvName}${grp ? ` · ${grp.dv}` : ""} · Aflaah Quran Class` : PAGES[path];
+    const grpName = grp && (place.physical ? PHYSICAL_FORM.groups[grp.key].dv : grp.dv);
+    document.title = cat ? `${cat.dvName}${grpName ? ` · ${grpName}` : ""} · Aflaah Quran Class` : PAGES[path];
   }, [path, visit]);
   // Keep the private review and info update forms out of search engines.
   useEffect(() => {

@@ -526,7 +526,7 @@ function AcceptBox({ reg, web, classes, teachers, students, showToast, onClassCr
 // capacity: how many students a time takes ("" = no limit); opens_after: another
 // time this one waits for, shown only once that one is full or hidden (SSC Set 2).
 // reading_level: SSC only, the level the time is for (the two are never mixed).
-const blankTime = (category, age_group) => ({ category, age_group, mode: "online", days: [], start_time: "", end_time: "", registration_fee: "100", monthly_fee: "", note: "", is_open: true, capacity: "", opens_after: "",
+const blankTime = (category, age_group) => ({ category, age_group, mode: categoryOf(category)?.physicalOnly ? "physical" : "online", days: [], start_time: "", end_time: "", registration_fee: "100", monthly_fee: "", note: "", is_open: true, capacity: "", opens_after: "",
   reading_level: categoryOf(category)?.levels ? READING_LEVELS[0].key : "" });
 
 function WebClasses({ showToast }) {
@@ -596,12 +596,15 @@ function WebClasses({ showToast }) {
   const timeForm = editing && (
     <form className="rg-form" onSubmit={save}>
       <strong>{editing.id ? "Edit time" : "New time"}</strong>
-      <div>
-        <span className="rg-label">Online or physical</span>
-        <div className="rg-choice" role="radiogroup" aria-label="Online or physical">
-          {CLASS_MODES.map((m) => <button key={m.key} type="button" role="radio" aria-checked={normalMode(editing.mode) === m.key} className={normalMode(editing.mode) === m.key ? "on" : ""} onClick={() => set({ mode: m.key, opens_after: "" })}>{m.en}</button>)}
+      {/* Akuru fili and Kalima are physical classes only. */}
+      {!categoryOf(editing.category)?.physicalOnly && (
+        <div>
+          <span className="rg-label">Online or physical</span>
+          <div className="rg-choice" role="radiogroup" aria-label="Online or physical">
+            {CLASS_MODES.map((m) => <button key={m.key} type="button" role="radio" aria-checked={normalMode(editing.mode) === m.key} className={normalMode(editing.mode) === m.key ? "on" : ""} onClick={() => set({ mode: m.key, opens_after: "" })}>{m.en}</button>)}
+          </div>
         </div>
-      </div>
+      )}
       <div>
         <span className="rg-label">Days</span>
         <div className="rg-days">
@@ -726,7 +729,7 @@ function FormLinks({ showToast }) {
             <div className="rg-top">
               <div style={{ minWidth: 0 }}>
                 <div className="rg-name">{f.en}</div>
-                <div className="rg-sub">{categoryOf(f.category)?.grades ? `Grades ${categoryOf(f.category).grades[0]}–${categoryOf(f.category).grades.at(-1)}, any age` : `Ages ${ageGroupOf(f.ageGroup).sub}`} · Dhivehi form{categoryOf(f.category)?.oneForm && " · one link for both age groups: visitors choose school students or adults"}</div>
+                <div className="rg-sub">{f.physical ? "School students: Akuru fili, Kalima, Thilawa, Hifz · Adults: Thilawa, Hifz · only physical times (Website classes) · Dhivehi form" : <>{categoryOf(f.category)?.grades ? `Grades ${categoryOf(f.category).grades[0]}–${categoryOf(f.category).grades.at(-1)}, any age` : `Ages ${ageGroupOf(f.ageGroup).sub}`} · Dhivehi form{categoryOf(f.category)?.oneForm && " · one link for both age groups: visitors choose school students or adults"}</>}</div>
               </div>
               <span className="rg-badge" style={open ? OPEN : CLOSED}>{open ? "Open" : "Closed"}</span>
             </div>

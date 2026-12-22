@@ -8,7 +8,7 @@ import { useOfferings } from "./ClassesSection.jsx";
 import {
   AGE_GROUPS, FORM_CATEGORY_ORDER, REG_SLIP_ACCEPT, REG_SLIP_PICK_MAX_BYTES, READING_LEVELS, groupsOf, readingLevelOf,
   submitRegistration, isFormOpen, registerPathOf, categoryOf, ageGroupOf, formKeyOf, formPath,
-  fmtTimeRangeDv, fmtDaysDv, fmtMvrDv,
+  fmtTimeRangeDv, fmtDaysDv, fmtMvrDv, PHYSICAL_FORM, physicalClassOf,
 } from "../registrations/registrations.js";
 import { CLASS_MODES, modeOf, normalMode } from "../classModes.js";
 
@@ -28,9 +28,16 @@ import { CLASS_MODES, modeOf, normalMode } from "../classModes.js";
 // both (classModes.js; their fees and money are kept apart) — the student's details, the class rules to agree to (Hifz only,
 // rulesAgreement), and last the registration fee and its transfer slip. It
 // goes to Admin → Registrations; nothing here is shown publicly.
+//
+// The physical classes have one form of their own, /register/physical
+// (PHYSICAL_FORM): school students or adults, then the class (school
+// students: Akuru fili, Kalima, Thilawa, Hifz; adults: Thilawa, Hifz), then
+// one of its physical times, and the same details, rules and fee steps.
 const EMPTY = { name: "", nic: "", age: "", grade: "", atollIsland: "", viber: "" };
-const STEP_NAMES = { group: "ކުލާސް", level: "ކިޔެވުން", time: "ދުވަސް އަދި ގަޑި", details: "ދަރިވަރުގެ މަޢުލޫމާތު", rules: "ގަވާއިދުތައް", fee: "ރަޖިސްޓްރޭޝަން ފީ" };
-const stepsFor = (cat) => [cat.oneForm && "group", cat.levels && "level", "time", "details", cat.rulesAgreement && "rules", "fee"].filter(Boolean);
+const STEP_NAMES = { group: "ކުލާސް", class: "ކުލާސް", level: "ކިޔެވުން", time: "ދުވަސް އަދި ގަޑި", details: "ދަރިވަރުގެ މަޢުލޫމާތު", rules: "ގަވާއިދުތައް", fee: "ރަޖިސްޓްރޭޝަން ފީ" };
+const stepsFor = (cat) => [cat.oneForm && "group", cat.physical && "class", cat.levels && "level", "time", "details", cat.rulesAgreement && "rules", "fee"].filter(Boolean);
+// The physical form calls its first step "students" (its second is the class).
+const stepName = (cat, s) => (cat.physical && s === "group" ? "ދަރިވަރުން" : STEP_NAMES[s]);
 // The rules shown on the Rules step: every part of the rules document but its
 // introduction, in its own (Dhivehi) words.
 const FORM_RULES = RULES.filter((c) => c.key !== "about");
@@ -95,6 +102,7 @@ function startingPlace() {
 
 export default function RegisterPage({ navigate }) {
   const [place] = useState(startingPlace);
+  if (place.physical) return <RegisterForm physical startGroup={place.ageGroup} navigate={navigate} />;
   const only = place.category && groupsOf(place.category).length === 1 ? groupsOf(place.category)[0].key : "";
   if (place.category && (place.ageGroup || only || categoryOf(place.category).oneForm)) {
     return <RegisterForm category={place.category} startGroup={place.ageGroup || only} navigate={navigate} />;
@@ -162,21 +170,31 @@ function BackToSite({ navigate }) {
 
 // /register/<class>/<school|adults>, or /register/hifz: the form itself.
 // startGroup: the age group in the address ("" when the form asks for it).
-function RegisterForm({ category, startGroup, navigate }) {
-  const cat = categoryOf(category);
+// physical: the physical classes' form, where the visitor chooses the class.
+function RegisterForm({ category: fixedCategory, startGroup, navigate, physical = false }) {
+  const [chosenCategory, setChosenCategory] = useState("");
+  const category = physical ? chosenCategory : fixedCategory;
+  const cat = physical ? PHYSICAL_FORM : categoryOf(category);
   const steps = stepsFor(cat);
   const [ageGroup, setAgeGroup] = useState(startGroup || "");
-  const formKey = formKeyOf(category, ageGroup);
+  const formKey = physical ? PHYSICAL_FORM.key : formKeyOf(category, ageGroup);
+  const physClass = physical ? physicalClassOf(ageGroup, category) : null;
+  const groupName = (key) => (physical ? PHYSICAL_FORM.groups[key].dv : ageGroupOf(key).dv);
   const grp = ageGroupOf(ageGroup); // undefined until chosen on the one form
   const other = AGE_GROUPS.find((g) => g.key !== ageGroup);
   // Whether each age group's form is open ({ children: true, adults: false }),
   // null while loading. A form for one age group only checks its own.
   const [openGroups, setOpenGroups] = useState(null);
   useEffect(() => {
+    // The physical form opens and closes as one, for both groups.
+    if (physical) {
+      isFormOpen(PHYSICAL_FORM.key).then((open) => setOpenGroups(Object.fromEntries(AGE_GROUPS.map((g) => [g.key, open !== false]))));
+      return;
+    }
     const groups = cat.oneForm ? AGE_GROUPS : AGE_GROUPS.filter((g) => g.key === startGroup);
     Promise.all(groups.map((g) => isFormOpen(formKeyOf(category, g.key))))
       .then((list) => setOpenGroups(Object.fromEntries(groups.map((g, i) => [g.key, list[i] !== false]))));
-  }, [category, startGroup, cat.oneForm]);
+  }, [category, startGroup, cat.oneForm, physical]);
   const [offerings, reloadOfferings] = useOfferings();
   const [offeringId, setOfferingId] = useState("");
   const [classMode, setClassMode] = useState(""); // online | physical, when the class has both
@@ -199,8 +217,10 @@ function RegisterForm({ category, startGroup, navigate }) {
   const slots = useMemo(
     // SSC: only the times of the chosen reading level (the two levels are
     // never in one class; reading_level is empty for the other classes).
-    () => (offerings || []).filter((o) => o.category === category && o.age_group === ageGroup && (!o.reading_level || o.reading_level === level)),
-    [offerings, category, ageGroup, level],
+    // The physical form: only physical times.
+    () => (offerings || []).filter((o) => o.category === category && o.age_group === ageGroup && (!o.reading_level || o.reading_level === level)
+      && (!physical || normalMode(o.mode) === "physical")),
+    [offerings, category, ageGroup, level, physical],
   );
   // Online and physical times: the visitor chooses one part first when there
   // are times in both, then sees only that part's times.
@@ -211,16 +231,19 @@ function RegisterForm({ category, startGroup, navigate }) {
   const shownSlots = askMode ? slots.filter((o) => normalMode(o.mode) === pickedMode) : slots;
   const offering = slots.find((o) => o.id === offeringId) || null;
   const ageError = grp?.ageError;
-  const single = groupsOf(category).length === 1; // no age group to show (SSC)
+  const single = !physical && groupsOf(category).length === 1; // no age group to show (SSC)
 
   const go = (n) => { setError(""); setStep(n); window.scrollTo({ top: 0, behavior: "smooth" }); };
   const field = (key) => ({ id: `rg-${key}`, value: form[key], onChange: (e) => setForm((f) => ({ ...f, [key]: e.target.value })) });
 
   // The one form: choose (or change to) school students or adults, then the time.
+  // On the physical form the classes differ by group, so a new group drops the class.
   const pickGroup = (key) => {
-    if (key !== ageGroup) { setAgeGroup(key); setOfferingId(""); }
-    go(steps.indexOf("time"));
+    if (key !== ageGroup) { setAgeGroup(key); setOfferingId(""); if (physical) setChosenCategory(""); }
+    go(steps.indexOf(physical ? "class" : "time"));
   };
+  // The physical form: the class, then its times.
+  const pickClass = (key) => { if (key !== category) { setChosenCategory(key); setOfferingId(""); } go(steps.indexOf("time")); };
   // SSC: can the student read by looking? Then the time.
   // Each level has its own classes, so a time chosen for the other level is dropped.
   const pickLevel = (key) => { if (key !== level) { setLevel(key); setOfferingId(""); } go(steps.indexOf("time")); };
@@ -262,7 +285,7 @@ function RegisterForm({ category, startGroup, navigate }) {
     } catch (err) {
       if (err.message === "form-closed") {
         setOpenGroups((m) => ({ ...m, [ageGroup]: false }));
-        if (cat.oneForm) { setAgeGroup(""); setOfferingId(""); go(0); setError(ERRORS.groupClosed); }
+        if (cat.oneForm) { setAgeGroup(""); setOfferingId(""); setChosenCategory(""); go(0); setError(ERRORS.groupClosed); }
         return;
       }
       if (err.message === "full" || err.message === "closed") {
@@ -278,11 +301,11 @@ function RegisterForm({ category, startGroup, navigate }) {
   };
 
   const restart = () => {
-    setForm(EMPTY); setAgreed(false); setLevel(""); setFile(null); setOfferingId(""); setClassMode(""); setSent(false);
+    setForm(EMPTY); setAgreed(false); setLevel(""); setFile(null); setOfferingId(""); setClassMode(""); setChosenCategory(""); setSent(false);
     if (cat.oneForm) setAgeGroup("");
     go(0);
   };
-  const title = grp && !single ? `${cat.dvName} · ${grp.dv}` : cat.dvName;
+  const title = grp && !single ? `${cat.dvName} · ${groupName(ageGroup)}` : cat.dvName;
 
   if (openGroups === null) return <section className="ld-sec ld-soft ld-rv" />;
   if (!Object.values(openGroups).some(Boolean)) {
@@ -312,8 +335,10 @@ function RegisterForm({ category, startGroup, navigate }) {
   );
   const timeStep = steps.indexOf("time");
   const levelStep = steps.indexOf("level");
+  const classStep = steps.indexOf("class");
   const picks = [
-    cat.oneForm ? step > 0 && grp && { step: 0, text: grp.dv } : { step: -1, text: title, fixed: true },
+    cat.oneForm ? step > 0 && grp && { step: 0, text: groupName(ageGroup) } : { step: -1, text: title, fixed: true },
+    classStep >= 0 && step > classStep && physClass && { step: classStep, text: physClass.dv },
     levelStep >= 0 && step > levelStep && level && { step: levelStep, text: readingLevelOf(level).dv },
     step > timeStep && offering && askMode && { step: timeStep, text: modeOf(normalMode(offering.mode)).dv, mode: true },
     step > timeStep && offering && { step: timeStep, text: `${fmtDaysDv(offering.days)} · ${fmtTimeRangeDv(offering.start_time, offering.end_time)}` },
@@ -321,13 +346,13 @@ function RegisterForm({ category, startGroup, navigate }) {
 
   return (
     <Card>
-      <Head title={title} sub={grp && !single ? `${cat.dvBlurb} · ${grp.dvSub}` : cat.dvBlurb} />
+      <Head title={title} sub={grp && !single ? `${physClass ? physClass.dvSub || physClass.dv : cat.dvBlurb} · ${grp.dvSub}` : cat.dvBlurb} />
 
       <ol className="ld-wz-steps" aria-label="ފިޔަވަޅުތައް" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((s, i) => (
           <li key={s} className={i === step ? "on" : i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>
             <span className="ld-wz-num">{i < step ? <CheckCircle2 size={16} aria-hidden="true" /> : i + 1}</span>
-            <span className="ld-wz-name">{STEP_NAMES[s]}</span>
+            <span className="ld-wz-name">{stepName(cat, s)}</span>
           </li>
         ))}
       </ol>
@@ -341,7 +366,7 @@ function RegisterForm({ category, startGroup, navigate }) {
       </div>
 
       <div className="ld-wz-title">
-        <h2 className="ld-dv">ފިޔަވަޅު {step + 1}: {STEP_NAMES[at]}</h2>
+        <h2 className="ld-dv">ފިޔަވަޅު {step + 1}: {stepName(cat, at)}</h2>
       </div>
 
       {at === "group" && (
@@ -353,7 +378,25 @@ function RegisterForm({ category, startGroup, navigate }) {
               return (
                 <button key={g.key} type="button" className={`ld-wz-option ${ageGroup === g.key ? "on" : ""}`} disabled={!open} onClick={() => pickGroup(g.key)}>
                   <span className="ld-icon"><Icon size={24} aria-hidden="true" /></span>
-                  <span className="ld-wz-option-text"><b>{g.dv}</b><small>{open ? g.dvSub : "މިހާރު ރަޖިސްޓްރޭޝަން ބަންދު"}</small></span>
+                  <span className="ld-wz-option-text"><b>{groupName(g.key)}</b><small>{open ? g.dvSub : "މިހާރު ރަޖިސްޓްރޭޝަން ބަންދު"}</small></span>
+                  <ArrowRight size={20} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+          {error && <p className="ld-rv-error" role="alert">{error}</p>}
+        </>
+      )}
+
+      {at === "class" && grp && (
+        <>
+          <div className="ld-wz-options">
+            {PHYSICAL_FORM.groups[ageGroup].classes.map((c) => {
+              const Icon = ICONS[categoryOf(c.category).icon];
+              return (
+                <button key={c.category} type="button" className={`ld-wz-option ${category === c.category ? "on" : ""}`} onClick={() => pickClass(c.category)}>
+                  <span className="ld-icon"><Icon size={24} aria-hidden="true" /></span>
+                  <span className="ld-wz-option-text"><b>{c.dv}</b>{c.dvSub && <small>{c.dvSub}</small>}</span>
                   <ArrowRight size={20} aria-hidden="true" />
                 </button>
               );
@@ -455,7 +498,7 @@ function RegisterForm({ category, startGroup, navigate }) {
           </div>
           {error && <p className="ld-rv-error" role="alert">{error}</p>}
           {error === ageError && (!cat.oneForm || openGroups[other.key]) && (
-            <button type="button" className="ld-btn ld-btn-outline" onClick={() => (cat.oneForm ? pickGroup(other.key) : navigate(formPath(formKeyOf(category, other.key))))}>{cat.oneForm ? other.dv : other.dvForm} <ArrowRight size={18} aria-hidden="true" /></button>
+            <button type="button" className="ld-btn ld-btn-outline" onClick={() => (cat.oneForm ? pickGroup(other.key) : navigate(formPath(formKeyOf(category, other.key))))}>{cat.oneForm ? groupName(other.key) : other.dvForm} <ArrowRight size={18} aria-hidden="true" /></button>
           )}
           <div className="ld-wz-nav">
             {back}
