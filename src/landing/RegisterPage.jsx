@@ -11,6 +11,8 @@ import {
   fmtTimeRangeDv, fmtDaysDv, fmtMvrDv, PHYSICAL_FORM, physicalClassOf,
 } from "../registrations/registrations.js";
 import { CLASS_MODES, modeOf, normalMode } from "../classModes.js";
+import { upcomingOffers } from "../feeOffers.js";
+import { maldivesToday } from "../dates.js";
 
 // Class registration, all in Dhivehi. There is one form for each class and
 // age group, /register/<class>/<school|adults> (e.g. /register/tajweed/school),
@@ -217,9 +219,10 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
   const slots = useMemo(
     // SSC: only the times of the chosen reading level (the two levels are
     // never in one class; reading_level is empty for the other classes).
-    // The physical form: only physical times.
+    // The physical form: only physical times; the other forms: only online
+    // times (the physical classes have their own form).
     () => (offerings || []).filter((o) => o.category === category && o.age_group === ageGroup && (!o.reading_level || o.reading_level === level)
-      && (!physical || normalMode(o.mode) === "physical")),
+      && (normalMode(o.mode) === "physical") === physical),
     [offerings, category, ageGroup, level, physical],
   );
   // Online and physical times: the visitor chooses one part first when there
@@ -454,6 +457,9 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
                   <b><CalendarDays size={17} aria-hidden="true" />{fmtDaysDv(o.days)}</b>
                   <span className="ld-wz-time"><Clock size={16} aria-hidden="true" />{fmtTimeRangeDv(o.start_time, o.end_time)}</span>
                   <span className="ld-wz-fee">މަހު ފީ: {fmtMvrDv(o.monthly_fee)}</span>
+                  {upcomingOffers(normalMode(o.mode), o.monthly_fee, maldivesToday().slice(0, 7)).map((x) => (
+                    <span key={x.month} className="ld-wz-fee">{x.dv}: {fmtMvrDv(x.fee)}</span>
+                  ))}
                   {o.note && <small>{o.note}</small>}
                 </span>
                 <ArrowRight size={20} aria-hidden="true" />

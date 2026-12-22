@@ -35,7 +35,9 @@ function notifyStudent(student, title, body) {
 // belongs(student): whether a slip is for the part of the classes Finance
 // shows (online or physical, classModes.js), named modeName; the others are
 // only counted, so the admin knows to switch.
-export function AdminPaymentSlips({ students, belongs, modeName, showToast, onPaid, onCountChange }) {
+// feeFor(student, month): what the student owes for that month (a fee offer
+// can lower it, feeOffers.js); the fee shown when a slip's amount differs.
+export function AdminPaymentSlips({ students, belongs, modeName, showToast, onPaid, onCountChange, feeFor = (s) => Number(s?.fee) || 0 }) {
   const [filter, setFilter] = useState("pending");
   const [slips, setSlips] = useState(null);
   const [urls, setUrls] = useState({});
@@ -128,7 +130,7 @@ export function AdminPaymentSlips({ students, belongs, modeName, showToast, onPa
           const s = byId[slip.student_id];
           const st = SLIP_STATUS[slip.status];
           const url = urls[slip.file_path];
-          const fee = Number(s?.fee) || 0;
+          const fee = s ? feeFor(s, slip.month) : 0;
           return (
             <article key={slip.id} className="tp-card ps-card">
               <button type="button" className="ps-thumb" onClick={() => setViewing(slip)} aria-label="View slip" disabled={!url}>

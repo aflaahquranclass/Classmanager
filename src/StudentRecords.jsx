@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { maldivesMonth } from "./dates.js";
+import { monthFee } from "./feeOffers.js";
 import { CalendarCheck, Wallet, CheckCircle2, XCircle, Repeat2, Ban, ChevronLeft, ChevronRight, RotateCw, Clock, AlertTriangle, Landmark, Copy, Check, Upload, FileText, X, Hourglass } from "lucide-react";
 import { TP, shiftMonth, fmtMoney } from "./shared.jsx";
 import { supabase } from "./supabaseClient.js";
@@ -49,8 +50,11 @@ export function attendanceStats(rows) {
   return { ...counts, rate: marked ? Math.round((counts.present / marked) * 100) : null };
 }
 
+// A month's due is the fee less that month's fee offer (feeOffers.js), by the
+// student's class part (class_mode, from my_students()).
 export function financeStats(student, payments) {
   const fee = Number(student.fee) || 0;
+  const mode = student.class_mode || student.classMode || "online";
   const byMonth = Object.fromEntries(payments.map((p) => [p.month, p]));
   const due = dueMonths(student.joined_month);
   // Paid months from before FEES_FROM: history only, never owed.
@@ -59,10 +63,11 @@ export function financeStats(student, payments) {
     const p = byMonth[month];
     const paid = !!p?.paid;
     const amount = Number(p?.amount_paid) || 0;
-    return { month, paid, amount, paidDate: p?.paid_date || null, due: paid ? 0 : Math.max(0, fee - amount) };
+    return { month, paid, amount, paidDate: p?.paid_date || null, due: paid ? 0 : Math.max(0, monthFee(fee, mode, month) - amount) };
   });
   return {
     fee,
+    feeFor: (month) => monthFee(fee, mode, month),
     months,
     totalPaid: payments.reduce((s, p) => s + (Number(p.amount_paid) || 0), 0),
     outstanding: months.reduce((s, m) => s + m.due, 0),
@@ -246,7 +251,7 @@ function PayNow({ student, f, slips, initialMonth, demo, onClose, onSubmitted })
   const waiting = new Set(slips.filter((x) => x.status === "pending").map((x) => x.month));
   const next = shiftMonth(currentMonthKey(), 1);
   const options = [...f.months.filter((m) => !m.paid && !waiting.has(m.month)).map((m) => m.month).reverse(), ...(waiting.has(next) || f.months.some((m) => m.month === next) ? [] : [next])];
-  const dueFor = (month) => f.months.find((m) => m.month === month)?.due || f.fee;
+  const dueFor = (month) => f.months.find((m) => m.month === month)?.due || f.feeFor(month);
   const first = options.includes(initialMonth) ? initialMonth : options[0] || "";
   const [month, setMonth] = useState(first);
   const [amount, setAmount] = useState(first ? String(dueFor(first)) : "");

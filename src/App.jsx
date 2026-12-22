@@ -21,6 +21,7 @@ import { hideSplash, LogoLoader } from "./splash.jsx";
 import AuthShell from "./AuthShell.jsx";
 import UnpaidMessage from "./payments/UnpaidMessage.jsx";
 import { CLASS_MODES, DEFAULT_MODE, modeOf, normalMode, studentMode } from "./classModes.js";
+import { monthFee } from "./feeOffers.js";
 import { ModeBadge, ModeSwitch } from "./ModeBadge.jsx";
 import Partnership from "./payments/Partnership.jsx";
 import { ExpenseForm, ExpenseList, SubmittedExpenses, rowToExpense, deleteExpense } from "./payments/ExpenseRecord.jsx";
@@ -2307,9 +2308,12 @@ export default function App() {
   // student belongs to the part of their class.
   const classById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
   const inFinanceMode = useCallback((s) => studentMode(s, classById) === financeMode, [classById, financeMode]);
+  // fee: what is owed for this month (a fee offer, feeOffers.js, can lower
+  // it); baseFee: the student's monthly fee.
   const activeStudents = useMemo(
-    () => students.filter((s) => isEnrolledInMonth(s, month) && inFinanceMode(s)),
-    [students, month, inFinanceMode]
+    () => students.filter((s) => isEnrolledInMonth(s, month) && inFinanceMode(s))
+      .map((s) => ({ ...s, baseFee: s.fee, fee: monthFee(s.fee, studentMode(s, classById), month) })),
+    [students, month, inFinanceMode, classById]
   );
 
   // Finance totals and salaries also count students who paid this month and
@@ -2353,13 +2357,14 @@ export default function App() {
       const active = [...students, ...(leftStudentsByMonth[key] || [])].filter((s) => (s.left || isEnrolledInMonth(s, key)) && inFinanceMode(s));
       let expected = 0, received = 0;
       active.forEach((s) => {
-        expected += s.fee;
+        // A removed student's fee is what was recorded with their payment.
+        expected += s.left ? s.fee : monthFee(s.fee, studentMode(s, classById), key);
         const rec = monthMap[s.id];
         if (rec && rec.paid) received += rec.amountPaid || 0;
       });
       return { key, expected, received, pending: Math.max(0, expected - received) };
     });
-  }, [dashboardMonthKeys, paymentsByMonth, students, leftStudentsByMonth, inFinanceMode]);
+  }, [dashboardMonthKeys, paymentsByMonth, students, leftStudentsByMonth, inFinanceMode, classById]);
 
   // The teachers in this part: those with a class or a counted student in it.
   const financeTeachers = useMemo(() => {
@@ -5216,7 +5221,7 @@ export default function App() {
                                       {inMonth ? (
                                         <button
                                           className={`lc-badge ${paid ? "lc-badge-paid" : "lc-badge-pending"}`}
-                                          onClick={() => (paid ? markUnpaid(s.id) : markPaid(s.id, s.fee))}
+                                          onClick={() => (paid ? markUnpaid(s.id) : markPaid(s.id, monthFee(s.fee, studentMode(s, classById), month)))}
                                           title={paid ? "Click to mark unpaid" : "Click to mark paid"}
                                         >
                                           {paid ? "Paid" : "Pending"}
@@ -6687,7 +6692,7 @@ export default function App() {
                   })()}
 
                   {role === "admin" && financeView === "slips" && (
-                    <AdminPaymentSlips students={students} belongs={inFinanceMode} modeName={modeOf(financeMode).en} showToast={showToast} onPaid={markSlipPaid} onCountChange={reloadPendingSlips} />
+                    <AdminPaymentSlips students={students} feeFor={(s, m) => monthFee(s.fee, studentMode(s, classById), m)} belongs={inFinanceMode} modeName={modeOf(financeMode).en} showToast={showToast} onPaid={markSlipPaid} onCountChange={reloadPendingSlips} />
                   )}
 
                   {role === "admin" && financeView === "student" && (() => {
@@ -6696,6 +6701,7 @@ export default function App() {
                       ? students.filter((s) => s.name.toLowerCase().includes(q) || (s.studentCode || "").toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8)
                       : [];
                     const selected = finStudentId ? students.find((s) => s.id === finStudentId) : null;
+                    const selectedDue = selected ? monthFee(selected.fee, studentMode(selected, classById), month) : 0;
                     const rec = selected ? monthData[selected.id] : null;
                     const paid = !!(rec && rec.paid);
                     const enrolled = selected ? isEnrolledInMonth(selected, month) : false;
@@ -6759,7 +6765,7 @@ export default function App() {
                                 <div style={{ fontSize: "18px", fontWeight: 700, color: TP.navy, display: "flex", alignItems: "center", gap: "8px" }}>{selected.name} <ModeBadge mode={studentMode(selected, classById)} always /></div>
                                 <div style={{ fontSize: "11px", color: TP.secondaryText, letterSpacing: "0.03em" }}>{selected.studentCode}</div>
                                 <div style={{ fontSize: "13px", color: TP.secondaryText }}>
-                                  {selected.className || "No class"} · Monthly fee {fmtMoney(selected.fee)} · Phone {selected.phone || "—"}
+                                  {selected.className || "No class"} · Monthly fee {fmtMoney(selected.fee)}{selectedDue !== Number(selected.fee) && ` (${monthLabel(month)}: ${fmtMoney(selectedDue)} with the offer)`} · Phone {selected.phone || "—"}
                                 </div>
                               </div>
                               {enrolled && (
@@ -6785,7 +6791,7 @@ export default function App() {
                                   type="number"
                                   min="0"
                                   step="0.01"
-                                  value={getDraft(selected.id, selected.fee)}
+                                  value={getDraft(selected.id, selectedDue)}
                                   onChange={(e) => setPayDrafts((prev) => ({ ...prev, [selected.id]: e.target.value }))}
                                   disabled={paid}
                                 />
@@ -6793,7 +6799,7 @@ export default function App() {
                                   {paid ? (
                                     <button className="lc-btn" onClick={() => markUnpaid(selected.id)}>Undo</button>
                                   ) : (
-                                    <button className="lc-btn lc-btn-primary" onClick={() => markPaid(selected.id, selected.fee)}>Mark paid</button>
+                                    <button className="lc-btn lc-btn-primary" onClick={() => markPaid(selected.id, selectedDue)}>Mark paid</button>
                                   )}
                                 </div>
                               </>
