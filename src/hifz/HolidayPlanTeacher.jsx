@@ -3,11 +3,11 @@
 // Muraja'ah (page/line) and how much each day (lines or pages). Each day
 // carries on from the day before, so the end comes from the study days
 // (src/hifz/holidayPlan.js); the schedule shows before it's saved. The student sees it in the portal
-// (Holiday Plan), ticks each lesson, and can print it; a missed lesson moves
+// (Holiday Plan), ticks each lesson, and can download it as a PDF; a missed lesson moves
 // on to the next day. The teacher sees each student's progress here.
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { CalendarRange, Plus, Printer, Pencil, Trash2, BookOpenText, RotateCw, Check, X, Search } from "lucide-react";
+import { CalendarRange, Plus, Download, Pencil, Trash2, BookOpenText, RotateCw, Check, X, Search } from "lucide-react";
 import { confirmDialog, chooseDialog } from "../ConfirmDialog.jsx";
 import { maldivesToday } from "../dates.js";
 import { TOTAL_PAGES, LINES_PER_PAGE, UNITS_PER_PAGE, UNITS_PER_LINE } from "./quran.js";
@@ -15,7 +15,6 @@ import {
   TRACKS, TRACK_LABEL, WEEKDAYS, addDays, studyDays, datesBetween, weekdayOf, buildLessons, schedule, checkTrack, endOf, MAX_PER_DAY, positionOfAyah, firstAyahOnLine, lineIndex, describeAyah,
   describeLesson, surahNote, describeLines, trackSummary, fmtDay, fmtRange,
 } from "./holidayPlan.js";
-import { printHolidaySheet } from "./holidayPrint.js";
 import SurahSelect from "./SurahSelect.jsx";
 import { SURAH_AYAH_COUNTS } from "./ayahs.js";
 
@@ -269,6 +268,16 @@ export default function HolidayPlanTeacher({ repo, teacherId, teacherName, stude
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [query, setQuery] = useState("");
+  const [pdfFor, setPdfFor] = useState(null); // student id whose PDF is being made
+
+  const downloadPdf = async (s, row) => {
+    setPdfFor(s.id); setMsg("");
+    try {
+      const { downloadHolidayPdf } = await import("./holidayPdf.js");
+      await downloadHolidayPdf({ studentName: s.name, studentCode: s.studentCode, teacherName, row });
+    } catch { setMsg("Couldn't make the PDF. Please try again."); }
+    setPdfFor(null);
+  };
 
   const ids = useMemo(() => students.map((s) => s.id), [students]);
   const idKey = ids.join(",");
@@ -532,7 +541,7 @@ export default function HolidayPlanTeacher({ repo, teacherId, teacherName, stude
                         </div>
                       )}
                       <div className="hpt-row-actions">
-                        {r && <button type="button" className="hpt-btn hpt-btn-sm" onClick={() => printHolidaySheet({ studentName: s.name, studentCode: s.studentCode, teacherName, row: r })} aria-label={`Print ${s.name}'s plan`}><Printer size={15} aria-hidden="true" />Print</button>}
+                        {r && <button type="button" className="hpt-btn hpt-btn-sm" disabled={pdfFor === s.id} onClick={() => downloadPdf(s, r)} aria-label={`Download PDF of ${s.name}'s plan`}><Download size={15} aria-hidden="true" />PDF</button>}
                         <button type="button" className={`hpt-btn hpt-btn-sm ${r ? "" : "hpt-btn-primary"}`} disabled={!!holError && !r} onClick={() => openEditor(s)} aria-expanded={editing === s.id}>
                           {editing === s.id ? <><X size={15} aria-hidden="true" />Close</> : r ? <><Pencil size={15} aria-hidden="true" />Edit</> : <><Plus size={15} aria-hidden="true" />Set plan</>}
                         </button>

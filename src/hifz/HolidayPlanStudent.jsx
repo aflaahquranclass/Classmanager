@@ -2,15 +2,14 @@
 // for a school holiday, shared out day by day (src/hifz/holidayPlan.js).
 // The student sees only today's lessons, with a tick for each; a lesson not
 // ticked by its day moves on to today, on top of today's own. The whole
-// holiday isn't listed (too much to take in), but can be printed to tick on paper.
+// holiday isn't listed (too much to take in), but can be downloaded as a PDF to tick on paper.
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { CalendarDays, Check, Printer, BookOpenText, RotateCw, Coffee, PartyPopper } from "lucide-react";
+import { CalendarDays, Check, BookOpenText, RotateCw, Coffee, Download, PartyPopper } from "lucide-react";
 import { TP } from "../shared.jsx";
 import { usePortalLang } from "../portalLang.jsx";
 import { maldivesToday } from "../dates.js";
 import { schedule, describeLesson, surahNote, describeLines, toggleDone } from "./holidayPlan.js";
-import { printHolidaySheet } from "./holidayPrint.js";
 
 // The student's holiday plans that are on now, coming up, or ended in the
 // last two weeks (newest first). null while loading; [] when none.
@@ -94,6 +93,7 @@ export default function HolidayPlanStudent({ repo, plans: list, setPlans, studen
   const [openId, setOpenId] = useState(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [savingPdf, setSavingPdf] = useState(false);
   const [local, setLocal] = useState({}); // plan id → done map, after a tick
 
   const row0 = useMemo(() => (list ? list.find((p) => p.id === openId) || pickPlan(list, today) : null), [list, openId, today]);
@@ -130,6 +130,15 @@ export default function HolidayPlanStudent({ repo, plans: list, setPlans, studen
       setPlans?.((ps) => ps?.map((p) => (p.id === row.id ? { ...p, done: data } : p)));
     }
     setBusy("");
+  };
+
+  const downloadPdf = async () => {
+    setSavingPdf(true); setError("");
+    try {
+      const { downloadHolidayPdf } = await import("./holidayPdf.js");
+      await downloadHolidayPdf({ studentName, studentCode, row });
+    } catch { setError(t("Couldn't make the PDF. Please try again.")); }
+    setSavingPdf(false);
   };
 
   const lesson = (l) => (
@@ -173,8 +182,8 @@ export default function HolidayPlanStudent({ repo, plans: list, setPlans, studen
             <h2><CalendarDays size={22} aria-hidden="true" />{row.title}</h2>
             <p className="hp-sub">{date(row.start_date, "dm")} – {date(row.end_date, "dmy")}</p>
           </div>
-          <button type="button" className="hp-btn" onClick={() => printHolidaySheet({ studentName, studentCode, row })}>
-            <Printer size={16} aria-hidden="true" />{t("Print")}
+          <button type="button" className="hp-btn" disabled={savingPdf} onClick={downloadPdf}>
+            <Download size={16} aria-hidden="true" />{t("Download PDF")}
           </button>
         </div>
         <div className="hp-progress">
