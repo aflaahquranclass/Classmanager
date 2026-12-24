@@ -44,27 +44,28 @@ export const CATEGORIES = [
 // its physical times. Its own form key opens and closes it.
 export const PHYSICAL_FORM = {
   key: "physical", en: "Physical classes", physical: true, oneForm: true, rulesAgreement: true,
-  dvName: "ފިޒިކަލް ކުލާސް", dvBlurb: "ކުލާހަށް ހާޟިރުވެގެން ކިޔަވާ ކުލާސްތައް",
+  dvName: "ޤުރްއާން ކުލާސް (ހާޒިރުވެގެން)", dvBlurb: "ކުލާހަށް ހާޒިރުވެގެން ކިޔަވާ ކުލާސްތައް",
   groups: {
     children: {
       dv: "ސުކޫލް ދަރިވަރުން",
       classes: [
-        { category: "akurufili", dv: "އަކުރު ފިލި ކުލާސް" },
-        { category: "kalima", dv: "ކަލިމަ ކުލާސް" },
-        { category: "tajweed", dv: "ތިލާވާ ކުލާސް", dvSub: "ތަޖުވީދުގެ ހަމަތަކާއިއެކު ހަތިމްކުރުން" },
-        { category: "hifz", dv: "ހިފްޡު ކުލާސް", dvSub: "ކީރިތި ޤުރްއާން ހިތުދަސްކުރުން" },
+        { category: "akurufili", dv: "އަކުރު ފިލި ކުލާސް (ހާޒިރުވެގެން)" },
+        { category: "kalima", dv: "ކަލިމަ ކުލާސް (ހާޒިރުވެގެން)" },
+        { category: "tajweed", dv: "ތިލާވާ ކުލާސް (ހާޒިރުވެގެން)", dvSub: "ތަޖުވީދުގެ ހަމަތަކާއިއެކު ހަތިމްކުރުން" },
+        { category: "hifz", dv: "ހިފްޡު ކުލާސް (ހާޒިރުވެގެން)", dvSub: "ކީރިތި ޤުރްއާން ހިތުދަސްކުރުން" },
       ],
     },
     adults: {
       dv: "ބޮޑެތިމީހުން",
       classes: [
-        { category: "tajweed", dv: "ތިލާވާ ކުލާސް", dvSub: "ތަޖުވީދުގެ ހަމަތަކާއިއެކު ހަތިމްކުރުން" },
-        { category: "hifz", dv: "ހިފްޡު ކުލާސް", dvSub: "ކީރިތި ޤުރްއާން ހިތުދަސްކުރުން" },
+        { category: "tajweed", dv: "ތިލާވާ ކުލާސް (ހާޒިރުވެގެން)", dvSub: "ތަޖުވީދުގެ ހަމަތަކާއިއެކު ހަތިމްކުރުން" },
+        { category: "hifz", dv: "ހިފްޡު ކުލާސް (ހާޒިރުވެގެން)", dvSub: "ކީރިތި ޤުރްއާން ހިތުދަސްކުރުން" },
       ],
     },
   },
 };
-// The class as the physical form names it, e.g. "ތިލާވާ ކުލާސް".
+// The class as the physical form names it, e.g. "ތިލާވާ ކުލާސް (ހާޒިރުވެގެން)"
+// ("attending in person" is in the name so nobody takes it for the online class).
 export const physicalClassOf = (ageGroup, category) => PHYSICAL_FORM.groups[ageGroup]?.classes.find((c) => c.category === category);
 // The SSC form's first step: whether the student can read the Quran by looking.
 export const READING_LEVELS = [

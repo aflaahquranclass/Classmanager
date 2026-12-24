@@ -47,6 +47,8 @@ const stepName = (cat, s, full) => (cat.physical && s === "group" ? "ދަރިވ�
 // introduction, in its own (Dhivehi) words.
 const FORM_RULES = RULES.filter((c) => c.key !== "about");
 const RULES_AGREE = "މަތީގައިވާ އަފްލާޙް ޤުރްއާން ކުލާހުގެ އުސޫލުތަކާއި ގަވާއިދުތައް އަޅުގަނޑު ކިޔައި، އެ ގަވާއިދުތަކަށް އަޅުގަނޑު އެއްބަސްވަމެވެ.";
+// The physical form says it is for the classes attended in person.
+const RULES_AGREE_PHYSICAL = "މަތީގައިވާ އަފްލާޙް ޤުރްއާން ކުލާހުގެ (ހާޒިރުވެގެން) އުސޫލުތަކާއި ގަވާއިދުތައް އަޅުގަނޑު ކިޔައި، އެ ގަވާއިދުތަކަށް އަޅުގަނޑު އެއްބަސްވަމެވެ.";
 const GROUP_ICONS = { children: GraduationCap, adults: Users };
 const LEVEL_ICONS = { reads: BookOpen, learning: PenLine };
 const MODE_ICONS = { online: Monitor, physical: School };
@@ -323,7 +325,9 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
     if (cat.oneForm) setAgeGroup("");
     go(0);
   };
-  const title = grp && !single ? `${cat.dvName} · ${groupName(ageGroup)}` : cat.dvName;
+  // The physical form's heading names the class once it is chosen.
+  const className = physClass && step > steps.indexOf("class") ? physClass.dv : cat.dvName;
+  const title = grp && !single ? `${className} · ${groupName(ageGroup)}` : className;
 
   if (openGroups === null) return <section className="ld-sec ld-soft ld-rv" />;
   if (!Object.values(openGroups).some(Boolean)) {
@@ -373,7 +377,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
 
   return (
     <Card>
-      <Head title={title} sub={grp && !single ? `${physClass ? physClass.dvSub || physClass.dv : cat.dvBlurb} · ${grp.dvSub}` : cat.dvBlurb} />
+      <Head title={title} sub={grp && !single ? `${cat.dvBlurb} · ${grp.dvSub}` : cat.dvBlurb} />
 
       <ol className="ld-wz-steps" aria-label="ފިޔަވަޅުތައް" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((s, i) => (
@@ -541,7 +545,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
       {at === "rules" && (
         <form className="ld-wz-form" onSubmit={rulesDone} noValidate>
           <div className={`ld-rg-rules ${error === ERRORS.rules ? "bad" : ""}`}>
-            <div className="ld-rg-pay-head"><ShieldCheck size={20} aria-hidden="true" /> ކުލާހުގެ އުސޫލުތަކާއި ގަވާއިދުތައް</div>
+            <div className="ld-rg-pay-head"><ShieldCheck size={20} aria-hidden="true" /> {physical ? `${className}: އުސޫލުތަކާއި ގަވާއިދުތައް` : "ކުލާހުގެ އުސޫލުތަކާއި ގަވާއިދުތައް"}</div>
             <p>ރަޖިސްޓަރީވުމުގެ ކުރިން ތިރީގައިވާ ގަވާއިދުތައް ކިޔުއްވާ.</p>
             <div className="ld-rg-rules-list" tabIndex={0} aria-label="ކުލާހުގެ ގަވާއިދުތައް">
               {FORM_RULES.map((c) => (
@@ -562,7 +566,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
             <a className="ld-rg-rules-link" href="/rules" target="_blank" rel="noopener">ގަވާއިދުތައް ވެބްސައިޓުގައި ބައްލަވާ <ExternalLink size={15} aria-hidden="true" /></a>
             <label className="ld-rg-check">
               <input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); setError(""); }} />
-              <span>{RULES_AGREE}</span>
+              <span>{physical ? RULES_AGREE_PHYSICAL : RULES_AGREE}</span>
             </label>
           </div>
           {error && <p className="ld-rv-error" role="alert">{error}</p>}
