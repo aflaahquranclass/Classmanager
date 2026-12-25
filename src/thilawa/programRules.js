@@ -7,9 +7,13 @@ export const hasProgram = (student, key) => (student?.programs?.length ? student
 // Thilawa (`setting`, classes.program), or else when it is named for one: a
 // "Thilawa Class" student is only in Thilawa, a "Hifz Class" student only in
 // Hifz. Other classes (e.g. private classes) follow each student's choice.
+// A student the admin marked for both is in both sections, whatever the class
+// is named (only the admin's class setting overrides that).
+export const inBothPrograms = (student) => hasProgram(student, "hifz") && hasProgram(student, "thilawa");
 export const classProgram = (className, setting = null) =>
   setting || (/th?ilaa?wa/i.test(className || "") ? "thilawa" : /hifz|hifdh/i.test(className || "") ? "hifz" : null);
 export const inProgramSection = (student, key, setting = null) => {
+  if (!setting && inBothPrograms(student)) return true;
   const fromClass = classProgram(student?.className, setting);
   return fromClass ? fromClass === key : hasProgram(student, key);
 };

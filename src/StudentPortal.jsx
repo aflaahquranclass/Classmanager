@@ -25,7 +25,7 @@ import { ThilawaTracker, AssignedReading, FreeReading, THILAWA_HADITH, thilawaCs
 import { loadThilawa } from "./thilawa/service.js";
 import { createSupabaseThilawaRepo, createThilawaMemoryStore, createMemoryThilawaRepo, createSupabaseClassRepo, createClassMemoryStore, createMemoryClassRepo } from "./thilawa/repos.js";
 import { StudentClassReading, TeacherClassPanel, useClassThilawa } from "./thilawa/ClassThilawa.jsx";
-import { hasProgram, classProgram } from "./thilawa/programs.jsx";
+import { hasProgram, classProgram, inBothPrograms } from "./thilawa/programs.jsx";
 import { PortalLangProvider, PortalDir, PortalLangSwitch, usePortalLang } from "./portalLang.jsx";
 import MyHifzPlan from "./MyHifzPlan.jsx";
 import { createSupabasePlanRepo, createMemoryPlanRepo } from "./hifz/myPlanRepo.js";
@@ -338,11 +338,12 @@ async function loadStudentForUser() {
 // every record's programs, and which record each program's pages use.
 // A class named for Hifz or Thilawa decides the section, as it does for the
 // teacher (inProgramSection): a "Thilawa Class" student saved as Hifz still
-// gets the Thilawa pages, so student and teacher see the same thing.
+// gets the Thilawa pages, so student and teacher see the same thing. One
+// marked for both programs gets both.
 export function combineRecords(rows) {
   if (!rows.length) return null;
   const records = rows.map(({ is_main: _main, ...r }) => {
-    const fromClass = classProgram(r.class_name);
+    const fromClass = inBothPrograms(r) ? null : classProgram(r.class_name);
     return fromClass ? { ...r, programs: [fromClass] } : r;
   });
   const main = records[0];

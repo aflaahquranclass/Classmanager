@@ -102,6 +102,10 @@ test("the class's setting or name decides the teacher section; other classes fol
   assert.equal(inProgramSection(s("Hifz Class B05  (21:30)", ["thilawa"]), "thilawa"), false);
   assert.equal(inProgramSection(s("PC Sausan", ["hifz", "thilawa"]), "thilawa"), true);
   assert.equal(inProgramSection(s("PC Sausan", ["hifz"]), "thilawa"), false);
+  // A student marked for both is in both, whatever the class is named.
+  assert.equal(inProgramSection(s("Thilawa Class B13 | 18:30", ["hifz", "thilawa"]), "hifz"), true);
+  assert.equal(inProgramSection(s("Thilawa Class B13 | 18:30", ["hifz", "thilawa"]), "thilawa"), true);
+  assert.equal(inProgramSection(s("Thilawa Class B13", ["hifz", "thilawa"]), "hifz", "thilawa"), false);
   // The admin's setting for the class wins over its name and the students' choice.
   assert.equal(inProgramSection(s("Hifz Class B05", ["hifz"]), "thilawa", "thilawa"), true);
   assert.equal(inProgramSection(s("Hifz Class B05", ["hifz"]), "hifz", "thilawa"), false);
