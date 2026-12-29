@@ -175,6 +175,26 @@ export function schedule(row, today) {
   return { days, lessons: all, total, finished, behind: all.filter((l) => l.carried).length };
 }
 
+// The school holiday's last day: a student's plan stays on their dashboard
+// until then, even when the plan itself is still to start or ends sooner.
+export const HOLIDAY_ENDS = "2027-01-16";
+
+// What the dashboard's Holiday Plan button says on `today`, or null once the
+// holiday (and the plan) is over: { state, left? } with state
+//   "upcoming" (starts on row.start_date), "left" (n lessons to tick),
+//   "rest", "today-done" or "all-done".
+export function dashboardPlan(row, today) {
+  if (!row || (today > row.end_date && today > HOLIDAY_ENDS)) return null;
+  if (today < row.start_date) return { state: "upcoming" };
+  const s = schedule(row, today);
+  const day = today > row.end_date ? row.end_date : today;
+  const due = s.lessons.filter((l) => l.due === day);
+  const left = due.filter((l) => !l.done).length;
+  if (left) return { state: "left", left };
+  if (s.finished === s.total) return { state: "all-done" };
+  return { state: due.length ? "today-done" : "rest" };
+}
+
 // The done map after ticking or unticking a lesson.
 export function toggleDone(done, track, index, date) {
   const next = { hifz: { ...(done?.hifz || {}) }, muraja: { ...(done?.muraja || {}) } };

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { studyDays, splitTrack, buildLessons, schedule, toggleDone, describeLesson, trackSummary, endOf, checkTrack, positionOfAyah, surahNote, firstAyahOnLine, lineIndex } from "../src/hifz/holidayPlan.js";
+import { studyDays, splitTrack, buildLessons, schedule, toggleDone, dashboardPlan, describeLesson, trackSummary, endOf, checkTrack, positionOfAyah, surahNote, firstAyahOnLine, lineIndex } from "../src/hifz/holidayPlan.js";
 
 // 2026-12-18 is a Friday (5).
 const row = (over = {}) => ({
@@ -76,4 +76,21 @@ test("a start chosen by surah begins where that ayah starts", () => {
   const ls = splitTrack({ from: positionOfAyah(67, 1), start: { surah: 67, ayah: 1 }, perDay: 5, unit: "lines" }, 2);
   assert.deepEqual(ls.map(surahNote), ["Al-Mulk 1–5", "Al-Mulk 5–9"]);
   assert.deepEqual(firstAyahOnLine(lineIndex({ page: 582, line: 1 })), { surah: 78, ayah: 1 });
+});
+
+test("the plan stays on the dashboard until the school holiday ends", () => {
+  assert.equal(dashboardPlan(null, "2026-12-20"), null);
+  assert.deepEqual(dashboardPlan(row(), "2026-12-16"), { state: "upcoming" });
+  assert.deepEqual(dashboardPlan(row(), "2026-12-17"), { state: "left", left: 2 });
+  const first = { hifz: { 0: "2026-12-17" }, muraja: { 0: "2026-12-17" } };
+  assert.deepEqual(dashboardPlan(row({ done: first }), "2026-12-17"), { state: "today-done" });
+  assert.deepEqual(dashboardPlan(row({ done: first }), "2026-12-18"), { state: "rest" });
+  // The plan is over but the holiday isn't: unticked lessons still show.
+  assert.deepEqual(dashboardPlan(row(), "2027-01-16"), { state: "left", left: 12 });
+  const every = Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [i, "2026-12-23"]));
+  assert.deepEqual(dashboardPlan(row({ done: { hifz: every, muraja: every } }), "2027-01-16"), { state: "all-done" });
+  assert.equal(dashboardPlan(row(), "2027-01-17"), null);
+  // A plan that runs past the holiday stays to its own last day.
+  assert.equal(dashboardPlan(row({ end_date: "2027-01-17" }), "2027-01-17").state, "left");
+  assert.equal(dashboardPlan(row({ end_date: "2027-01-17" }), "2027-01-18"), null);
 });

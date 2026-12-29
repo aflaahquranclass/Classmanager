@@ -31,7 +31,7 @@ import MyHifzPlan from "./MyHifzPlan.jsx";
 import { createSupabasePlanRepo, createMemoryPlanRepo } from "./hifz/myPlanRepo.js";
 import { ayahNumberOf, monthDays } from "./hifz/myPlan.js";
 import HolidayPlanStudent, { useHolidayPlans, pickPlan } from "./hifz/HolidayPlanStudent.jsx";
-import { schedule as holidaySchedule } from "./hifz/holidayPlan.js";
+import { dashboardPlan } from "./hifz/holidayPlan.js";
 import { createSupabaseHolidayRepo, createMemoryHolidayRepo } from "./hifz/holidayRepo.js";
 import { demoHolidayStore } from "./hifz/holidayDemo.js";
 
@@ -420,7 +420,7 @@ export default function StudentPortal() {
 }
 
 function StudentPortalScreens() {
-  const { t, dv } = usePortalLang();
+  const { t, dv, date } = usePortalLang();
   const [auth, setAuth] = useState(DEMO ? { status: "ready", student: { id: "demo", name: "Demo Student", student_code: "Demo mode", class_id: "demo-class", class_name: "Demo class", fee: 375, joined_month: "2026-08", programs: ["hifz", "thilawa"] } } : { status: "loading" });
   const [loginError, setLoginError] = useState("");
   useEffect(() => { if (auth.status !== "loading") hideSplash(); }, [auth.status]);
@@ -531,15 +531,16 @@ function StudentPortalScreens() {
   const holidayRepo = useMemo(() => (DEMO ? createMemoryHolidayRepo(demoHolidayStore(student?.id)) : createSupabaseHolidayRepo(supabase)), [student?.id]);
   const [holidayPlans, , setHolidayPlans] = useHolidayPlans(student ? holidayRepo : null, student ? [student.id, student.hifzRecord?.id, student.thilawaRecord?.id] : []);
   const holidayNow = pickPlan(holidayPlans, maldivesToday());
+  // On the dashboard until the school holiday ends (HOLIDAY_ENDS).
   const holidayStep = (() => {
-    const today = maldivesToday();
-    if (!holidayNow || holidayNow.start_date > today || holidayNow.end_date < today) return null;
-    const left = holidaySchedule(holidayNow, today).lessons.filter((l) => l.due === today && !l.done).length;
-    return {
-      Icon: CalendarCheck2, kicker: holidayNow.title,
-      title: left ? t(left === 1 ? "{n} holiday lesson for today" : "{n} holiday lessons for today", { n: left }) : t("Today's holiday lessons are done. MashaAllah!"),
-      go: t("Open"), onClick: () => setView("holiday"),
-    };
+    const d = dashboardPlan(holidayNow, maldivesToday());
+    if (!d) return null;
+    const title = d.state === "upcoming" ? t("Your holiday plan starts on {date}.", { date: date(holidayNow.start_date, "wdm") })
+      : d.state === "left" ? t(d.left === 1 ? "{n} holiday lesson for today" : "{n} holiday lessons for today", { n: d.left })
+      : d.state === "all-done" ? t("Every lesson is done. MashaAllah!")
+      : d.state === "rest" ? t("Rest day")
+      : t("Today's holiday lessons are done. MashaAllah!");
+    return { Icon: CalendarCheck2, kicker: t("Holiday Plan"), title, go: t("Open"), onClick: () => setView("holiday") };
   })();
   const nav = NAV.filter((n) => (!n.program || hasProgram(student, n.program)) && (!n.holiday || holidayPlans?.length)).map((n) => ({ ...n, label: t(n.label) }));
   if (DEMO) {
@@ -885,6 +886,9 @@ function StudentPortalScreens() {
         )}
         {view === "exams" && <StudentExams emptyText={t("No exams scheduled for you yet.")} demo={DEMO ? { rows: DEMO_EXAM_ROWS, reports: DEMO_EXAM_REPORTS } : null} />}
 
+        {/* First on every dashboard, Hifz and Thilawa. */}
+        {view === "dashboard" && holidayStep && <><style>{HOME_CSS}</style><NextStepButton step={holidayStep} /></>}
+
         {view === "dashboard" && doesHifz && doesThilawa && (
           <div className="sp-switch" role="tablist" aria-label={t("Dashboard")}>
             {[["hifz", "Hifz", BookOpenText], ["thilawa", "Thilawa", BookOpenCheck]].map(([key, label, Icon]) => (
@@ -907,7 +911,6 @@ function StudentPortalScreens() {
         {view === "dashboard" && dash === "hifz" && (
         <div className="sh">
         <style>{HOME_CSS}</style>
-        {holidayStep && <NextStepButton step={holidayStep} />}
         <NextStepButton step={hifzStep} loading={t("Loading your Hifz…")} />
         <QuickTiles tiles={hifzTiles} />
 

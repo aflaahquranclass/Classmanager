@@ -13,16 +13,24 @@ import { schedule, describeLesson, surahNote, describeLines, toggleDone } from "
 
 // The student's holiday plans that are on now, coming up, or ended in the
 // last two weeks (newest first). null while loading; [] when none.
-// repo: src/hifz/holidayRepo.js.
+// Loaded again when the student comes back to the app or gets internet back,
+// so a plan the teacher has just set shows without closing the app; a failed
+// load keeps what was there. repo: src/hifz/holidayRepo.js.
 export function useHolidayPlans(repo, studentIds) {
   const [plans, setPlans] = useState(null);
   const key = (studentIds || []).filter(Boolean).join(",");
   const load = useCallback(async () => {
     if (!repo || !key) { setPlans([]); return; }
     const since = new Date(Date.parse(`${maldivesToday()}T00:00:00Z`) - 14 * 86400000).toISOString().slice(0, 10);
-    try { setPlans(await repo.list(key.split(","), { since })); } catch { setPlans([]); }
+    try { setPlans(await repo.list(key.split(","), { since })); } catch { setPlans((p) => p || []); }
   }, [repo, key]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const onShow = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("online", load);
+    return () => { document.removeEventListener("visibilitychange", onShow); window.removeEventListener("online", load); };
+  }, [load]);
   return [plans, load, setPlans];
 }
 
