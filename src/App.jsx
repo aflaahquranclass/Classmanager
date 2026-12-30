@@ -34,6 +34,7 @@ import TeacherDashboard from "./teacher/TeacherDashboard.jsx";
 import TeacherStudents from "./teacher/TeacherStudents.jsx";
 // Loaded when opened.
 const TeacherThilawa = lazy(() => import("./thilawa/ThilawaTeacher.jsx").then((m) => ({ default: m.TeacherThilawa })));
+const PartnerPortal = lazy(() => import("./partner/PartnerPortal.jsx"));
 const HolidayPlanTeacher = lazy(() => import("./hifz/HolidayPlanTeacher.jsx"));
 const holidayRepo = createSupabaseHolidayRepo(supabase);
 const TeacherHifz = lazy(() => import("./hifz/HifzTeacher.jsx").then((m) => ({ default: m.TeacherHifz })));
@@ -624,7 +625,8 @@ export default function App() {
   // Once signed in, we read the caller's row from `profiles` (role: admin|teacher)
   // to decide which portal to show. RLS on every table enforces this server-side
   // too, so this is UX routing, not the actual security boundary.
-  const [role, setRole] = useState("admin"); // admin | teacher
+  const [role, setRole] = useState("admin"); // admin | teacher | partner
+  const [partnerName, setPartnerName] = useState("");
   const [authView, setAuthView] = useState("checking"); // checking | login | new-password | app
   // Fade out the loading screen once the sign-in page or the loaded portal shows.
   useEffect(() => { if (authView === "login" || authView === "new-password" || (authView === "app" && !loading)) hideSplash(); }, [authView, loading]);
@@ -690,7 +692,7 @@ export default function App() {
   // account out on every device.
   const routeSignedInUser = async (userId) => {
     const { data: profile, error: profileErr } = await supabase
-      .from("profiles").select("role").eq("id", userId).maybeSingle();
+      .from("profiles").select("role, full_name").eq("id", userId).maybeSingle();
     if (profileErr || !profile) {
       await supabase.auth.signOut({ scope: "local" });
       setAdminLoginError("Couldn't load this account's role. Contact the admin.");
@@ -706,6 +708,18 @@ export default function App() {
         return;
       }
       setRole("admin"); setIsAdminAuthenticated(true); setAuthView("app");
+      return;
+    }
+    // The physical-class partner: view-only pages at the admin address.
+    if (profile.role === "partner") {
+      if (PORTAL === "teacher") {
+        await supabase.auth.signOut({ scope: "local" });
+        setLoginError("This is the teachers' login. Sign in at the admin address.");
+        setAuthView("login");
+        return;
+      }
+      setPartnerName(profile.full_name || "Partner");
+      setRole("partner"); setSection("dashboard"); setAuthView("app");
       return;
     }
     const { data: teacherRow } = await supabase
@@ -743,6 +757,12 @@ export default function App() {
       setIsAdminAuthenticated(true);
       setRole("admin");
       setAuthView("app");
+      setAdminEmailInput(""); setAdminPasswordInput("");
+      setAdminLoginLoading(false);
+      return;
+    }
+    if (profile && profile.role === "partner") {
+      await routeSignedInUser(data.user.id);
       setAdminEmailInput(""); setAdminPasswordInput("");
       setAdminLoginLoading(false);
       return;
@@ -1045,6 +1065,7 @@ export default function App() {
 
   useEffect(() => {
     if (authView !== "app") return;
+    if (role === "partner") { setLoading(false); return; } // PartnerPortal loads its own
     let cancelled = false;
     (async () => {
       setLoading(true);
@@ -1102,7 +1123,7 @@ export default function App() {
     }
   }, [paymentsByMonth]);
 
-  useEffect(() => { if (authView === "app") loadMonthPayments(month); }, [month, authView]);
+  useEffect(() => { if (authView === "app" && role !== "partner") loadMonthPayments(month); }, [month, authView]);
 
   // A verified payment slip (Finance → Payment slips) marks that month paid;
   // mirror it into any month already loaded so the Payments views agree.
@@ -4802,6 +4823,24 @@ export default function App() {
             })()}
           </div>
         </TeacherPortalLayout>
+      ) : role === "partner" ? (
+        <AdminPortalLayout
+          activeSection={section}
+          navGroups={[{ items: [
+            { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+            { key: "unpaid", label: "Unpaid students", icon: Wallet },
+            { key: "classes", label: "Physical classes", icon: Layers },
+            { key: "registrations", label: "Registrations", icon: UserPlus },
+          ].map((n) => ({ ...n, onClick: () => setSection(n.key) })) }]}
+          portalLabel="Admin Portal"
+          displayName={partnerName}
+          roleLabel="Physical classes · view only"
+          onLogout={signOutUser}
+        >
+          <div className="lc-main">
+            <Suspense fallback={<div className="lc-loading-row"><span className="lc-spinner"></span>Loading…</div>}><PartnerPortal section={section} /></Suspense>
+          </div>
+        </AdminPortalLayout>
       ) : (
       <AdminPortalLayout
         activeSection={section}
