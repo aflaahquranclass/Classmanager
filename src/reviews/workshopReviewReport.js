@@ -155,7 +155,9 @@ function paint(ctx, s, workshop, logoImg, draw) {
     breaks.push(y);
   };
 
-  heading("ސެޝަނާ ބެހޭ ގޮތުން", "SESSION RATINGS");
+  if (s.attended) question(s.attended, NEXT_COLORS);
+
+  heading(s.ratedTitle, "SESSION RATINGS");
   s.rated.forEach((q) => question(q, NEXT_COLORS));
 
   heading("އިތުރު ވޯކްޝޮޕްތައް", "NEXT WORKSHOP");

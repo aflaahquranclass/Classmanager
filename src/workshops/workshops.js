@@ -33,7 +33,8 @@ export const WORKSHOPS = {
       { key: "ppt", fee: 250, icon: "ppt", text: "ޕީޕީޓީ ހަދަން ދަސްކޮށްދިނުން", days: "29 - 30", admin: "PPT (29–30 Dec)" },
       { key: "both", fee: 399, was: 500, icon: "both", text: "ދެ ވޯކްޝޮޕްވެސް", days: "27 - 30", admin: "Both workshops (27–30 Dec)" },
     ],
-    lastDay: "2026-12-26", // sign-up closes after this day (Maldives time); the workshop starts on the 27th
+    lastDay: "2026-12-27", // the first workshop day; sign-up reopened for it
+    closesAt: "2026-12-27T20:00:00+05:00", // sign-up closes at 20:00 Maldives time (also in the database: 20261228_quran_materials_reopen.sql)
     label: "ސުކޫލު ބަންދުގެ ވޯކްޝޮޕް",
     title: ["ޤުރްއާނުގެ ދާއިރާއިން", "ޑިޖިޓަލް ހުނަރު ވޯކްޝޮޕްސް!"],
     people: { one: "ބައިވެރިޔާ", many: "ބައިވެރިން", info: "ބައިވެރިޔާގެ މަޢުލޫމާތު", each: "ކޮންމެ ބައިވެރިއަކަށް", add: "އިތުރު ބައިވެރިއެއް ހިމަނާ" },
@@ -102,9 +103,12 @@ export const workshopSlugOf = (pathname = window.location.pathname) => {
   return m && WORKSHOPS[m[1]] ? m[1] : "";
 };
 
-// Still taking sign-ups: not closed, and not past the last day (Maldives date).
-export const isWorkshopOpen = (w) =>
-  !w.closed && new Date().toLocaleDateString("en-CA", { timeZone: "Indian/Maldives" }) <= w.lastDay;
+// Still taking sign-ups: not closed, not past the last day (Maldives date),
+// and before closesAt for a workshop that closes at a set time.
+export const isWorkshopOpen = (w, now = new Date()) =>
+  !w.closed
+  && now.toLocaleDateString("en-CA", { timeZone: "Indian/Maldives" }) <= w.lastDay
+  && (!w.closesAt || now < new Date(w.closesAt));
 
 // Same private bucket and rules as class registration slips.
 const BUCKET = "registration-slips";

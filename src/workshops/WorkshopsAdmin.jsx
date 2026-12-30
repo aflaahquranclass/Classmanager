@@ -219,7 +219,7 @@ export function AdminWorkshops({ showToast, onCountChange }) {
           </select>
         )}
         <div className="wa-title" dir="rtl">{w.label}</div>
-        <div className="wa-meta"><bdi dir="rtl">{w.date.join(" ")}</bdi>{w.time && <> · <bdi dir="ltr">{w.time}</bdi></>} · {w.choices ? w.choices.map((c) => `${c.admin} MVR ${c.fee}`).join(" · ") : `MVR ${w.fee}`} per {noun} · {w.closed ? "sign-up closed" : `sign-up until ${w.lastDay}`}</div>
+        <div className="wa-meta"><bdi dir="rtl">{w.date.join(" ")}</bdi>{w.time && <> · <bdi dir="ltr">{w.time}</bdi></>} · {w.choices ? w.choices.map((c) => `${c.admin} MVR ${c.fee}`).join(" · ") : `MVR ${w.fee}`} per {noun} · {w.closed ? "sign-up closed" : `sign-up until ${w.lastDay}${w.closesAt ? ` ${w.closesAt.slice(11, 16)}` : ""}`}</div>
         <a className="wa-url" href={pageUrl(slug)} target="_blank" rel="noreferrer">{pageUrl(slug)}</a>
         <div className="wa-link-actions">
           <button type="button" className="tp-btn-gradient" onClick={copyLink}><Copy size={16} aria-hidden="true" /> Copy link</button>

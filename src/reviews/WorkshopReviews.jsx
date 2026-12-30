@@ -12,7 +12,7 @@ import { supabase } from "../supabaseClient.js";
 import { TP } from "../shared.jsx";
 import { confirmDialog } from "../ConfirmDialog.jsx";
 import { WORKSHOPS } from "../workshops/workshops.js";
-import { RATED, NEXT_TOPIC_LABEL, COMMENT_LABEL, WORKSHOP_CHOICES, ratingOf, nextChoiceOf, summarizeReviews, workshopByKey } from "../workshops/workshopReview.js";
+import { questionsFor, NEXT_TOPIC_LABEL, COMMENT_LABEL, WORKSHOP_CHOICES, ratingOf, nextChoiceOf, summarizeReviews, workshopByKey } from "../workshops/workshopReview.js";
 
 const FORM_PATH = "/workshop-review";
 const formUrl = (key) => {
@@ -75,7 +75,8 @@ export function WorkshopReviews({ showToast }) {
   const [busyId, setBusyId] = useState(null);
   const [view, setView] = useState("summary");
   const [pdfBusy, setPdfBusy] = useState(false);
-  const summary = useMemo(() => summarizeReviews(rows || []), [rows]);
+  const summary = useMemo(() => summarizeReviews(rows || [], settings?.workshop), [rows, settings?.workshop]);
+  const questions = questionsFor(settings?.workshop);
 
   useEffect(() => {
     supabase.from("workshop_review_form_settings").select("workshop, form_key, is_open").eq("id", 1).maybeSingle()
@@ -100,6 +101,18 @@ export function WorkshopReviews({ showToast }) {
   }, [settings?.workshop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(); }, [load]);
+
+  // Moves the form to another workshop, with that workshop's own short link.
+  const pickWorkshop = async (key) => {
+    const slug = Object.keys(WORKSHOPS).find((x) => WORKSHOPS[x].key === key);
+    if (!(await confirmDialog({
+      title: "Use the form for this workshop?",
+      message: "The form gets this workshop’s questions and link, and the link you shared for the other workshop stops working. Its answers are kept.",
+      confirmLabel: "Use for this workshop", danger: false,
+    }))) return;
+    setRows(null);
+    saveForm({ workshop: key, form_key: slug }, "The form is now for this workshop.");
+  };
 
   const resetLink = async () => {
     if (!(await confirmDialog({
@@ -159,7 +172,7 @@ export function WorkshopReviews({ showToast }) {
             {WORKSHOP_CHOICES.length > 1 ? (
               <label className="wr-pick">
                 <span>Workshop</span>
-                <select className="tp-input" value={settings.workshop} onChange={(e) => saveForm({ workshop: e.target.value }, "The form is now for this workshop.")}>
+                <select className="tp-input" value={settings.workshop} onChange={(e) => pickWorkshop(e.target.value)}>
                   {WORKSHOP_CHOICES.map((w) => <option key={w.key} value={w.key}>{w.name}</option>)}
                 </select>
               </label>
@@ -203,8 +216,13 @@ export function WorkshopReviews({ showToast }) {
                 <div className="tp-card wr-stat"><span>Very good or good</span><b>{summary.positivePct}%</b><small>of all session ratings</small></div>
                 <div className="tp-card wr-stat"><span>Last answer</span><b className="wr-stat-when">{summary.lastAt ? fmtWhen(summary.lastAt) : "—"}</b></div>
               </div>
+              {summary.attended && (
+                <section className="tp-card wr-section">
+                  <div className="wr-summary"><Tally q={summary.attended} /></div>
+                </section>
+              )}
               <section className="tp-card wr-section">
-                <h3 className="wr-h3"><span dir="rtl">ސެޝަނާ ބެހޭ ގޮތުން</span><small>Session ratings</small></h3>
+                <h3 className="wr-h3"><span dir="rtl">{summary.ratedTitle}</span><small>Session ratings</small></h3>
                 <div className="wr-summary">{summary.rated.map((q) => <Tally key={q.key} q={q} />)}</div>
               </section>
               <section className="tp-card wr-section">
@@ -234,7 +252,7 @@ export function WorkshopReviews({ showToast }) {
                       <button type="button" className="tp-btn-outline rv-delete" disabled={busyId === r.id} onClick={() => remove(r)} aria-label="Delete answers"><Trash2 size={17} aria-hidden="true" /></button>
                     </div>
                     <dl className="wr-answers">
-                      {RATED.map((q) => {
+                      {questions.rated.map((q) => {
                         const a = ratingOf(r[q.key]);
                         return (
                           <div key={q.key}>
@@ -245,7 +263,8 @@ export function WorkshopReviews({ showToast }) {
                       })}
                     </dl>
                     <dl className="rv-facts">
-                      <dt>Holiday workshop</dt><dd>{next?.en}</dd>
+                      {questions.attended && <><dt>Attended</dt><dd>{questions.attended.choices.find((c) => c.value === r.attended)?.en || "—"}</dd></>}
+                      <dt>{questions.next.short}</dt><dd>{next?.en}</dd>
                       {r.next_topic && <><dt>Next topic</dt><dd dir="auto">{r.next_topic}</dd></>}
                     </dl>
                     <div>

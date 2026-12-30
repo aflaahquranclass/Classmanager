@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { CheckCircle2, Send, Lock, Check, CalendarDays, Clock, ArrowLeft, ArrowRight, Presentation, CalendarPlus, MessageCircleHeart } from "lucide-react";
 import { supabase } from "../supabaseClient.js";
 import { FormHeader } from "./parts.jsx";
-import { RATINGS, RATED, NEXT_QUESTION, NEXT_CHOICES, NEXT_TOPIC_LABEL, COMMENT_LABEL, workshopByKey } from "../workshops/workshopReview.js";
+import { WORKSHOPS } from "../workshops/workshops.js";
+import { RATINGS, RATED, questionsFor, NEXT_CHOICES, NEXT_TOPIC_LABEL, COMMENT_LABEL, workshopByKey } from "../workshops/workshopReview.js";
 
 // Workshop review form (/workshop-review?k=…), in Dhivehi, laid out like the
 // class review form (/review). It only works through the private link the
@@ -43,12 +44,13 @@ function Choices({ name, label, options, value, onChange }) {
 const Num = ({ children }) => <span className="ld-wh-num" dir="ltr">{children}</span>;
 function WorkshopHeader({ w, compact }) {
   if (!w) return <FormHeader />;
-  const [first, ...rest] = w.speaker.name.split(" ");
+  const [first, ...rest] = (w.speaker?.name || "").split(" ");
+  const title = <h1 className={`ld-wh-title ${w.speaker ? "" : "long"}`}><span className="t1">{w.title[0]}</span> <span className="t2">{w.title[1]}</span></h1>;
   if (compact) {
     return (
       <header className="ld-wh compact">
         <div className="ld-wh-top">
-          <h1 className="ld-wh-title"><span className="t1">{w.title[0]}</span> <span className="t2">{w.title[1]}</span></h1>
+          {title}
           <img className="ld-wh-logo" src="/images/logo-full-color.png" alt="Aflaah Quran Class" />
         </div>
       </header>
@@ -60,24 +62,28 @@ function WorkshopHeader({ w, compact }) {
         <div className="ld-wh-label">{w.label}</div>
         <img className="ld-wh-logo" src="/images/logo-full-color.png" alt="Aflaah Quran Class" />
       </div>
-      <h1 className="ld-wh-title"><span className="t1">{w.title[0]}</span> <span className="t2">{w.title[1]}</span></h1>
-      <div className="ld-wh-speaker">
-        <img src={w.speaker.photo} alt={w.speaker.name} />
-        <div>
-          <div className="ld-wh-name">{first}<b>{rest.join(" ")}</b></div>
-          <ul>{w.speaker.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+      {title}
+      {w.speaker && (
+        <div className="ld-wh-speaker">
+          <img src={w.speaker.photo} alt={w.speaker.name} />
+          <div>
+            <div className="ld-wh-name">{first}<b>{rest.join(" ")}</b></div>
+            <ul>{w.speaker.lines.map((l) => <li key={l}>{l}</li>)}</ul>
+          </div>
         </div>
-      </div>
-      <div className="ld-wh-facts">
-        <div className="ld-wh-fact"><CalendarDays size={20} aria-hidden="true" /><div><b><Num>{w.date[0]}</Num> {w.date[1]} <Num>{w.date[2]}</Num></b><span>{w.day}</span></div></div>
+      )}
+      {w.poster?.mockups && <div className="ld-wh-mockups"><img src={w.poster.mockups} alt="" width="1080" height="600" /></div>}
+      <div className={`ld-wh-facts ${w.speaker ? "" : "stack"}`}>
+        <div className="ld-wh-fact"><CalendarDays size={20} aria-hidden="true" /><div><b><Num>{w.date[0]}</Num> {w.date[1]} <Num>{w.date[2]}</Num></b>{w.day && <span>{w.day}</span>}</div></div>
         <div className="ld-wh-fact"><Clock size={20} aria-hidden="true" /><div><b>ރޭގަނޑު <Num>{w.time}</Num></b></div></div>
       </div>
     </header>
   );
 }
 
-// The three parts of the form, filled one after another.
-const STEPS = ["ސެޝަނާ ބެހޭ ގޮތުން", "އިތުރު ވޯކްޝޮޕްތައް", "ތިޔަބޭފުޅާގެ ޚިޔާލު"];
+// The three parts of the form, filled one after another; the first one's
+// heading depends on the workshop.
+const stepsOf = (q) => [q.ratedTitle, "އިތުރު ވޯކްޝޮޕްތައް", "ތިޔަބޭފުޅާގެ ޚިޔާލު"];
 const STEP_ICONS = [Presentation, CalendarPlus, MessageCircleHeart];
 
 // A numbered part of the form with its heading.
@@ -117,17 +123,21 @@ export default function WorkshopReviewPage() {
   const [form, setForm] = useState(EMPTY);
   const [rated, setRated] = useState(EMPTY_RATED);
   const [next, setNext] = useState("");
+  const [attended, setAttended] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
   const [step, setStep] = useState(-1); // -1 = the workshop and a start button
 
+  const questions = questionsFor(workshop?.key);
+  const STEPS = stepsOf(questions);
+
   useEffect(() => {
     const key = formKey();
     if (!key) { setStatus("invalid"); return; }
     // On the local preview, ?k=preview opens the form without the database
-    // (sending it still needs the real link).
-    if (LOCAL_PREVIEW && key === "preview") { setStatus("open"); setWorkshop(workshopByKey("namaadhu-2026-11")); return; }
+    // (sending it still needs the real link); &w=quran-materials picks the workshop.
+    if (LOCAL_PREVIEW && key === "preview") { setStatus("open"); setWorkshop(WORKSHOPS[new URLSearchParams(window.location.search).get("w")] || WORKSHOPS.namaadhu); return; }
     supabase.rpc("workshop_review_form_status", { p_key: key }).then(({ data, error: err }) => {
       const row = Array.isArray(data) ? data[0] : data;
       setStatus(err || !row ? "invalid" : row.status);
@@ -145,10 +155,11 @@ export default function WorkshopReviewPage() {
   // What is still missing in a part, or "".
   const missingIn = (n) => {
     if (n === 0) {
-      const q = RATED.find((x) => !rated[x.key]);
+      if (questions.attended && !attended) return `"${questions.attended.dv}" އަށް ޖަވާބެއް ޚިޔާރުކުރައްވާ.`;
+      const q = questions.rated.find((x) => !rated[x.key]);
       return q ? `"${q.dv}" އަށް ޖަވާބެއް ޚިޔާރުކުރައްވާ.` : "";
     }
-    if (n === 1) return next ? "" : `"${NEXT_QUESTION.dv}" އަށް ޖަވާބެއް ޚިޔާރުކުރައްވާ.`;
+    if (n === 1) return next ? "" : `"${questions.next.dv}" އަށް ޖަވާބެއް ޚިޔާރުކުރައްވާ.`;
     return form.comment.trim() ? "" : `"${COMMENT_LABEL.dv}" ލިޔުއްވާ.`;
   };
 
@@ -179,6 +190,7 @@ export default function WorkshopReviewPage() {
       p_next_workshop: next,
       p_next_topic: form.nextTopic.trim(),
       p_comment: form.comment.trim(),
+      ...(questions.attended ? { p_attended: attended } : {}),
     });
     setBusy(false);
     if (err?.message?.includes("closed or invalid")) { setStatus("closed"); return; }
@@ -241,14 +253,18 @@ export default function WorkshopReviewPage() {
           </ol>
 
           {step === 0 && <Part n={1} title={STEPS[0]}>
-            {RATED.map((q) => (
+            {questions.attended && (
+              <Choices name="attended" label={questions.attended.dv} options={questions.attended.choices} value={attended}
+                onChange={(v) => { setAttended(v); setError(""); }} />
+            )}
+            {questions.rated.map((q) => (
               <Choices key={q.key} name={q.key} label={q.dv} options={RATINGS} value={rated[q.key]}
                 onChange={(v) => { setRated((r) => ({ ...r, [q.key]: v })); setError(""); }} />
             ))}
           </Part>}
 
           {step === 1 && <Part n={2} title={STEPS[1]}>
-            <Choices name="next" label={NEXT_QUESTION.dv} options={NEXT_CHOICES} value={next}
+            <Choices name="next" label={questions.next.dv} options={NEXT_CHOICES} value={next}
               onChange={(v) => { setNext(v); setError(""); }} />
             <div className="ld-f">
               <Label text={`${NEXT_TOPIC_LABEL.dv} (ލާޒިމެއް ނޫން)`} htmlFor="wr-nextTopic" />

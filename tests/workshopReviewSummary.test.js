@@ -43,3 +43,14 @@ test("summarizeReviews: topics and comments, newest first, blanks left out", () 
   assert.deepEqual(s.comments.map((c) => c.id), ["b", "c", "a"]);
   assert.equal(s.lastAt, "2026-11-19T12:00:00Z");
 });
+
+test("summarizeReviews: the digital workshops have their own questions and count who attended which", () => {
+  const key = "quran-materials-2026-12";
+  const s = summarizeReviews([row({ attended: "both" }), row({ attended: "ppt" }), row({ attended: "both" })], key);
+  assert.deepEqual(s.attended.counts.map((c) => [c.value, c.n]), [["worksheets", 0], ["ppt", 1], ["both", 2]]);
+  // Same columns as the prayer session's questions, in other words.
+  assert.deepEqual(s.rated.map((q) => q.key), RATED.map((q) => q.key));
+  assert.notEqual(s.next.dv, summarizeReviews([]).next.dv);
+  assert.equal(s.positivePct, 100);
+  assert.equal(summarizeReviews([row()]).attended, null);
+});

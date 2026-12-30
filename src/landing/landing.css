@@ -608,6 +608,12 @@
 .ld-wh-title .t1 { background-image: var(--wh-grad); }
 .ld-wh-title .t2 { background-image: linear-gradient(120deg, var(--wh-teal), var(--wh-cyan)); }
 .ld-wh-title::after { content: ""; display: block; height: 4px; margin-top: 6px; border-radius: 999px; background: linear-gradient(270deg, var(--wh-deep), var(--wh-blue) 40%, var(--wh-cyan) 75%, rgba(34,211,224,0)); }
+/* A workshop with a long title and poster mockups instead of a speaker. */
+.ld-wh-title.long { font-size: clamp(25px, 6.6vw, 42px); line-height: 1.45; }
+.ld-wh-title.long span { display: block; }
+@media (max-width: 559px) { .ld-wh .ld-wh-facts.stack { grid-template-columns: minmax(0, 1fr); } }
+.ld-wh-mockups { overflow: hidden; margin-top: 18px; border-radius: 22px; background: var(--wh-grad); box-shadow: 0 16px 36px rgba(13,79,133,.25); }
+.ld-wh-mockups img { display: block; width: 100%; height: auto; }
 .ld-wh-speaker { position: relative; display: flex; align-items: flex-end; gap: 14px; margin-top: 46px; min-height: 124px; padding: 14px 16px 14px 0; border-radius: 22px; background: var(--wh-grad); color: #fff; box-shadow: 0 16px 36px rgba(13,79,133,.25); }
 .ld-wh-speaker img { position: absolute; left: 10px; bottom: 0; height: 168px; width: auto; filter: drop-shadow(0 6px 8px rgba(6,30,60,.18)); }
 .ld-wh-speaker > div { flex: 1; margin-left: 150px; min-width: 0; align-self: center; }
@@ -649,6 +655,7 @@
 .ld-wh.compact { padding-top: clamp(14px, 2.4vw, 20px); padding-bottom: clamp(12px, 2vw, 16px); background-size: 520px auto, auto; }
 .ld-wh.compact .ld-wh-top { align-items: center; }
 .ld-wh.compact .ld-wh-title { margin: 0; font-size: clamp(24px, 6vw, 34px); }
+.ld-wh.compact .ld-wh-title.long { font-size: clamp(17px, 4.6vw, 26px); }
 .ld-wh.compact .ld-wh-title::after { height: 3px; margin-top: 4px; }
 .ld-wh.compact .ld-wh-logo { width: 52px; }
 /* 1.5 line spacing (as in Word: 1.5 × the font's single spacing) for the
