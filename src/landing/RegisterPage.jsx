@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { Fragment, useState, useEffect, useCallback, useMemo } from "react";
 import { CheckCircle2, Send, Upload, Landmark, FileText, Hourglass, ArrowLeft, ArrowRight, CalendarDays, Clock, Lock, Users, GraduationCap, ShieldCheck, ExternalLink, BookOpen, PenLine, Monitor, School } from "lucide-react";
 import { BANK } from "../payments/slips.js";
 import { ICONS, FormHeader } from "./parts.jsx";
@@ -7,7 +7,7 @@ import { RULES } from "./content.js";
 import { useOfferings } from "./ClassesSection.jsx";
 import {
   AGE_GROUPS, FORM_CATEGORY_ORDER, REG_SLIP_ACCEPT, REG_SLIP_PICK_MAX_BYTES, READING_LEVELS, groupsOf, readingLevelOf,
-  submitRegistration, joinWaitlist, isFormOpen, registerPathOf, categoryOf, ageGroupOf, formKeyOf, formPath,
+  loadOpenOfferings, submitRegistration, joinWaitlist, isFormOpen, registerPathOf, categoryOf, ageGroupOf, formKeyOf, formPath,
   fmtTimeRangeDv, fmtDaysDv, fmtMvrDv, PHYSICAL_FORM, physicalClassOf,
 } from "../registrations/registrations.js";
 import { CLASS_MODES, modeOf, normalMode } from "../classModes.js";
@@ -17,8 +17,10 @@ import { maldivesToday } from "../dates.js";
 // Class registration, all in Dhivehi. There is one form for each class and
 // age group, /register/<class>/<school|adults> (e.g. /register/tajweed/school),
 // which the admin opens and closes on its own (Admin → Registrations → Form
-// links). /register lists the three classes and /register/<class> its two
-// age groups; both only lead to a form. Hifz is one form, /register/hifz,
+// links). /register asks online or physical first: online lists the online
+// classes (/register?part=online), physical the classes that have physical
+// times now (/register?part=physical). /register/<class> lists its two age
+// groups; these only lead to a form. Hifz is one form, /register/hifz,
 // whose first step asks school students or adults (oneForm in
 // registrations.js); /register/hifz/school and /adults open it with that
 // already chosen. A class with one age group (SSC) has one form,
@@ -53,6 +55,7 @@ const GROUP_ICONS = { children: GraduationCap, adults: Users };
 const LEVEL_ICONS = { reads: BookOpen, learning: PenLine };
 const MODE_ICONS = { online: Monitor, physical: School };
 const MODE_SUBS = { online: "ގޭގައި ތިބެގެން އޮންލައިންކޮށް ކިޔަވާ ކުލާސް", physical: "ކުލާހަށް ހާޟިރުވެގެން ކިޔަވާ ކުލާސް" };
+const FULL_NOTE = "ކުލާސް ފުރިފައި · ވެއިޓިންގ ލިސްޓަށް ނަން ލިޔުއްވޭނެ";
 const ERRORS = {
   closed: "މި ގަޑީގެ ރަޖިސްޓްރޭޝަން މިހާރު ބަންދުވެއްޖެ. ފަހަތަށް ގޮސް އެހެން ގަޑިއެއް ޚިޔާރުކުރައްވާ.",
   full: "މި ގަޑީގެ ކުލާސް މިހާރު ފުރިއްޖެ. އެހެން ގަޑިއެއް ޚިޔާރުކުރައްވާ.",
@@ -110,16 +113,105 @@ function startingPlace() {
 
 export default function RegisterPage({ navigate }) {
   const [place] = useState(startingPlace);
-  if (place.physical) return <RegisterForm physical startGroup={place.ageGroup} navigate={navigate} />;
+  if (place.physical) {
+    // ?class=<class>: chosen already on the list of physical classes.
+    const cls = physicalClassOf(place.ageGroup, new URLSearchParams(window.location.search).get("class"));
+    return <RegisterForm physical startGroup={place.ageGroup} startClass={cls?.category} navigate={navigate} />;
+  }
   const only = place.category && groupsOf(place.category).length === 1 ? groupsOf(place.category)[0].key : "";
   if (place.category && (place.ageGroup || only || categoryOf(place.category).oneForm)) {
     return <RegisterForm category={place.category} startGroup={place.ageGroup || only} navigate={navigate} />;
   }
   if (place.category) return <AgeChooser category={place.category} navigate={navigate} />;
-  return <ClassChooser navigate={navigate} />;
+  const part = new URLSearchParams(window.location.search).get("part");
+  if (part === "physical") return <PhysicalClassChooser navigate={navigate} />;
+  if (part === "online") return <ClassChooser navigate={navigate} />;
+  return <PartChooser navigate={navigate} />;
 }
 
-// /register: the three classes.
+// /register: online or physical classes.
+function PartChooser({ navigate }) {
+  return (
+    <Card>
+      <Head title="ކުލާހުގެ ބާވަތް ޚިޔާރުކުރައްވާ" />
+      <div className="ld-wz-options">
+        {CLASS_MODES.map((m) => {
+          const Icon = MODE_ICONS[m.key];
+          return (
+            <button key={m.key} type="button" className="ld-wz-option" onClick={() => navigate(`/register?part=${m.key}`)}>
+              <span className="ld-icon"><Icon size={24} aria-hidden="true" /></span>
+              <span className="ld-wz-option-text"><b>{m.dv}</b><small>{MODE_SUBS[m.key]}</small></span>
+              <ArrowRight size={20} aria-hidden="true" />
+            </button>
+          );
+        })}
+      </div>
+      <BackToSite navigate={navigate} />
+    </Card>
+  );
+}
+
+// /register?part=physical: the classes with physical times now, for school
+// students and for adults. Each opens the physical form at its times.
+function PhysicalClassChooser({ navigate }) {
+  // Loaded here, not with useOfferings: a failed load must not read as "no classes".
+  const [offerings, setOfferings] = useState(null);
+  const [open, setOpen] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    Promise.all([loadOpenOfferings(), isFormOpen(PHYSICAL_FORM.key)])
+      .then(([list, isOpen]) => { setOfferings(list); setOpen(isOpen !== false); })
+      .catch(() => setFailed(true));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const loading = !failed && offerings === null;
+  const groups = !offerings || !open ? [] : AGE_GROUPS.map((g) => ({
+    ...g,
+    classes: PHYSICAL_FORM.groups[g.key].classes
+      .map((c) => ({ ...c, times: offerings.filter((o) => normalMode(o.mode) === "physical" && o.age_group === g.key && o.category === c.category) }))
+      .filter((c) => c.times.length > 0),
+  })).filter((g) => g.classes.length > 0);
+  return (
+    <Card>
+      <Head title={modeOf("physical").dv} sub={PHYSICAL_FORM.dvBlurb} />
+      {loading && <p className="ld-f-note">ކުލާސްތައް ލޯޑުވަނީ…</p>}
+      {failed && (
+        <>
+          <p className="ld-rv-error" role="alert">ކުލާސްތައް ލޯޑެއް ނުކުރެވުނު. އިންޓަނެޓް ބައްލަވާފައި އަލުން މަސައްކަތް ކުރައްވާ.</p>
+          <button type="button" className="ld-btn ld-btn-primary" onClick={load}>އަލުން މަސައްކަތް ކުރައްވާ</button>
+        </>
+      )}
+      {offerings && !failed && groups.length === 0 && (
+        <p className="ld-rv-error">{open ? "މިހާރު ހުޅުވިފައިވާ ފިޒިކަލް ކުލާހެއް ނެތް." : ERRORS.groupClosed}</p>
+      )}
+      {groups.map((g) => (
+        <Fragment key={g.key}>
+          <div className="ld-wz-title"><h2 className="ld-dv">{PHYSICAL_FORM.groups[g.key].dv}</h2><small className="ld-f-note">{g.dvSub}</small></div>
+          <div className="ld-wz-options">
+            {g.classes.map((c) => {
+              const Icon = ICONS[categoryOf(c.category).icon];
+              return (
+                <button key={c.category} type="button" className="ld-wz-option" onClick={() => navigate(`${formPath(PHYSICAL_FORM.key)}/${g.slug}?class=${c.category}`)}>
+                  <span className="ld-icon"><Icon size={24} aria-hidden="true" /></span>
+                  <span className="ld-wz-option-text">
+                    <b>{c.dv}</b>
+                    {c.dvSub && <small>{c.dvSub}</small>}
+                    {c.times.every((o) => o.is_full) && <span className="ld-wz-full">{FULL_NOTE}</span>}
+                  </span>
+                  <ArrowRight size={20} aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </Fragment>
+      ))}
+      <BackToParts navigate={navigate} />
+    </Card>
+  );
+}
+
+// /register?part=online: the online classes.
 function ClassChooser({ navigate }) {
   return (
     <Card>
@@ -137,7 +229,7 @@ function ClassChooser({ navigate }) {
           );
         })}
       </div>
-      <BackToSite navigate={navigate} />
+      <BackToParts navigate={navigate} />
     </Card>
   );
 }
@@ -162,9 +254,18 @@ function AgeChooser({ category, navigate }) {
         })}
       </div>
       <div className="ld-wz-nav">
-        <button type="button" className="ld-btn ld-btn-outline" onClick={() => navigate("/register")}><ArrowLeft size={18} aria-hidden="true" /> އެހެން ކުލާހެއް</button>
+        <button type="button" className="ld-btn ld-btn-outline" onClick={() => navigate("/register?part=online")}><ArrowLeft size={18} aria-hidden="true" /> އެހެން ކުލާހެއް</button>
       </div>
     </Card>
+  );
+}
+
+// Back to choosing online or physical.
+function BackToParts({ navigate }) {
+  return (
+    <div className="ld-wz-nav">
+      <button type="button" className="ld-btn ld-btn-outline" onClick={() => navigate("/register")}><ArrowLeft size={18} aria-hidden="true" /> ފަހަތަށް</button>
+    </div>
   );
 }
 
@@ -178,9 +279,10 @@ function BackToSite({ navigate }) {
 
 // /register/<class>/<school|adults>, or /register/hifz: the form itself.
 // startGroup: the age group in the address ("" when the form asks for it).
-// physical: the physical classes' form, where the visitor chooses the class.
-function RegisterForm({ category: fixedCategory, startGroup, navigate, physical = false }) {
-  const [chosenCategory, setChosenCategory] = useState("");
+// physical: the physical classes' form, where the visitor chooses the class
+// (startClass: one chosen before the form opened, so it starts at the times).
+function RegisterForm({ category: fixedCategory, startGroup, startClass = "", navigate, physical = false }) {
+  const [chosenCategory, setChosenCategory] = useState(startClass);
   const category = physical ? chosenCategory : fixedCategory;
   const cat = physical ? PHYSICAL_FORM : categoryOf(category);
   const steps = stepsFor(cat);
@@ -207,7 +309,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
   const [offeringId, setOfferingId] = useState("");
   const [classMode, setClassMode] = useState(""); // online | physical, when the class has both
   // The one form opened at /register/hifz/school starts with the group chosen.
-  const [step, setStep] = useState(() => (cat.oneForm && startGroup ? 1 : 0));
+  const [step, setStep] = useState(() => (startClass ? steps.indexOf("time") : cat.oneForm && startGroup ? 1 : 0));
   const at = steps[step];
   const [form, setForm] = useState(EMPTY);
   const [agreed, setAgreed] = useState(false);
@@ -484,7 +586,7 @@ function RegisterForm({ category: fixedCategory, startGroup, navigate, physical 
                 <span className="ld-wz-option-text">
                   <b><CalendarDays size={17} aria-hidden="true" />{fmtDaysDv(o.days)}</b>
                   <span className="ld-wz-time"><Clock size={16} aria-hidden="true" />{fmtTimeRangeDv(o.start_time, o.end_time)}</span>
-                  {o.is_full && <span className="ld-wz-full">ކުލާސް ފުރިފައި · ވެއިޓިންގ ލިސްޓަށް ނަން ލިޔުއްވޭނެ</span>}
+                  {o.is_full && <span className="ld-wz-full">{FULL_NOTE}</span>}
                   <span className="ld-wz-fee">މަހު ފީ: {fmtMvrDv(o.monthly_fee)}</span>
                   {upcomingOffers(normalMode(o.mode), o.monthly_fee, maldivesToday().slice(0, 7)).map((x) => (
                     <span key={x.month} className="ld-wz-fee">{x.dv}: {fmtMvrDv(x.fee)}</span>
